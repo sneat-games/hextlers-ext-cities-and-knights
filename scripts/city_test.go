@@ -26,18 +26,83 @@ func evaluate(t *testing.T, tests string) starlark.StringDict {
 	return out
 }
 
-// specscore:verifies feature/cities-and-knights#ac:guilds
-// specscore:verifies feature/cities-and-knights#ac:improvements
-func TestCityModel(t *testing.T) {
-	raw, err := exec.Command("lean", "-DwarningAsError=true", "--run", "packs/cities-and-knights/Develop.lean", "city").CombinedOutput()
+func compareModel(t *testing.T, mode string, count int, test string) {
+	t.Helper()
+	raw, err := exec.Command("lean", "-DwarningAsError=true", "--run", "packs/cities-and-knights/Develop.lean", mode).CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v\n%s", err, raw)
 	}
 	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
-	if len(lines) != 2059 {
-		t.Fatalf("expected 3 headers and 2056 model rows, got %d", len(lines))
+	rows := evaluate(t, test)["rows"].(*starlark.List)
+	if len(lines) != count+3 || rows.Len() != count {
+		t.Fatalf("expected %d %s rows, Lean %d with headers and Starlark %d", count, mode, len(lines), rows.Len())
 	}
-	rows := evaluate(t, `
+	for i, want := range lines[3:] {
+		got, _ := starlark.AsString(rows.Index(i))
+		if want != got {
+			t.Fatalf("%s model mismatch on %d: Lean %q, Starlark %q", mode, i, want, got)
+		}
+	}
+}
+
+// specscore:verifies feature/cities-and-knights#ac:guilds
+func TestCityTerrain(t *testing.T) {
+	compareModel(t, "terrain", 24, `
+def compare():
+    rows = []
+    for r in range(6):
+        for base in range(4):
+            s = {"bank":[[], [0]*6, [0]*6], "sites":[[1,base,[]]],
+                 "tiles":[[0]], "terrain":[[r,9]]}
+            city_setup(s)
+            city_produce(s,0)
+            delta = s["bank"][1] + s["goods"][1]
+            rows.append(" ".join([str(x) for x in [r,base,s["guilds"][0],delta]]))
+    return rows
+rows = compare()
+`)
+}
+
+// specscore:verifies feature/cities-and-knights#ac:guilds
+func TestCityTerrainExamples(t *testing.T) {
+	evaluate(t, `
+def check():
+    # Commodity or a second resource for every producing corner, even off turn.
+    for n in [2,3,4]:
+        s = {"p":1, "tiles":[[0,1,2,3,4,5]]*6,
+             "sites":[[1,1,[]],[1,2,[]],[n,2,[]],[n,3,[]],[1,0,[[9,3]]],[0,0,[]]],
+             "terrain":[[5,8],[4,2],[0,5],[2,4],[1,6],[3,9]],
+             "bank":[[]]+[[7]*6 for _ in range(n)]}
+        city_setup(s)
+        if s["guilds"] != [2,-1,0,-1,1,-1]:
+            fail("guilds must follow actual resource IDs")
+        if s["goods"] != [[]]+[[0]*3]*n or s["bank"] != [[]]+[[7]*6]*n:
+            fail("setup must not pay income")
+        for i in range(6):
+            city_produce(s,i)
+        if s["goods"] != [[],[1,1,1]]+[[0]*3]*(n-2)+[[2,2,2]]:
+            fail("paper, coin and cloth once per city or metropolis")
+        if s["bank"] != [[],[7,7,8,8,8,7]]+[[7]*6]*(n-2)+[[7,7,9,9,9,7]]:
+            fail("brick, iron and grain once per city or metropolis")
+
+    # Older games with terrain and test fixtures without it keep position-based guilds.
+    for width in [4,6]:
+        s = {"tiles":[[0],[0]], "sites":[[1,2,[]]], "bank":[[],[0]*width,[0]*width]}
+        if width == 4:
+            s["terrain"] = [[2,6],[3,8]]
+        city_setup(s)
+        city_produce(s,0)
+        city_produce(s,1)
+        if s["guilds"] != [0,2] or s["goods"][1] != [1,0,1] or s["bank"][1] != [0]*width:
+            fail("legacy production")
+check()
+`)
+}
+
+// specscore:verifies feature/cities-and-knights#ac:guilds
+// specscore:verifies feature/cities-and-knights#ac:improvements
+func TestCityModel(t *testing.T) {
+	compareModel(t, "city", 2056, `
 def record(fields):
     return " ".join([str(x).lower() for x in fields])
 
@@ -79,16 +144,7 @@ def compare():
     return result
 
 rows=compare()
-`)["rows"].(*starlark.List)
-	if rows.Len() != 2056 {
-		t.Fatal(rows.Len())
-	}
-	for i, want := range lines[3:] {
-		got, _ := starlark.AsString(rows.Index(i))
-		if want != got {
-			t.Fatalf("city model mismatch on %d: Lean %q, Starlark %q", i, want, got)
-		}
-	}
+`)
 }
 
 // specscore:verifies feature/cities-and-knights#ac:improvements
@@ -146,21 +202,27 @@ board()
 `)
 }
 
+// specscore:verifies feature/cities-and-knights#ac:guilds
 // specscore:verifies feature/cities-and-knights#ac:events
-func TestCityEvents(t *testing.T) {
+func TestCityProofs(t *testing.T) {
 	source, err := os.ReadFile("packs/cities-and-knights/Develop.lean")
 	if err != nil {
 		t.Fatal(err)
 	}
 	proof := exec.Command("lean", "-DwarningAsError=true", "--stdin")
-	proof.Stdin = bytes.NewReader(append(source, "\n#print axioms awardRequiresEmpty\n#print axioms quietFace\n#print axioms exactThreshold\n"...))
+	proof.Stdin = bytes.NewReader(append(source, "\n#print axioms exactlyOneBonus\n#print axioms awardRequiresEmpty\n#print axioms quietFace\n#print axioms exactThreshold\n"...))
 	proofOutput, err := proof.CombinedOutput()
-	const expected = "'awardRequiresEmpty' depends on axioms: [propext, Classical.choice, Quot.sound]\n" +
+	const expected = "'exactlyOneBonus' depends on axioms: [propext]\n" +
+		"'awardRequiresEmpty' depends on axioms: [propext, Classical.choice, Quot.sound]\n" +
 		"'quietFace' depends on axioms: [propext, Quot.sound]\n" +
 		"'exactThreshold' depends on axioms: [propext, Classical.choice, Quot.sound]\n"
 	if err != nil || !strings.HasSuffix(string(proofOutput), expected) {
 		t.Fatalf("unexpected proof audit: %v\n%s", err, proofOutput)
 	}
+}
+
+// specscore:verifies feature/cities-and-knights#ac:events
+func TestCityEvents(t *testing.T) {
 	raw, err := exec.Command("lean", "-DwarningAsError=true", "--run", "packs/cities-and-knights/Develop.lean", "events").CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v\n%s", err, raw)

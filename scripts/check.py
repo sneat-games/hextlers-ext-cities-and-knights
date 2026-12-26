@@ -72,7 +72,7 @@ def verify(work, host):
     # interpreter as the real CLI. The host checkout is never executed.
     shutil.copy(ROOT / "scripts/city_test.go", work)
     run("go", "test", "-count=1", "city_test.go", cwd=work)
-    print("2056 economy and 2592 event comparisons, three event proofs and 2–4 seat examples passed")
+    print("24 terrain, 2056 economy and 2592 event comparisons, one production and three event proofs and 2–4 seat examples passed")
     cli = work / "hextler"
 
     def compile_cli():
