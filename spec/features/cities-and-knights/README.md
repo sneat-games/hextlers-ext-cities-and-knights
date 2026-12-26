@@ -15,7 +15,7 @@ Place and promote knights and improve structures through the public gameplay con
 
 ## Problem
 
-The source expansion must demonstrate genuine gameplay through the creator API. An empty capability provider would not test that requirement.
+Players need a reason to build cities, a way to see what they earn and a predictable path from city to metropolis. A creator needs to be able to override all the rules for this economic choice together.
 
 ## Behavior
 
@@ -25,6 +25,24 @@ The [Cities & Knights requirement](https://github.com/sneat-games/hextlers/blob/
 
 Reject spent slots first (spent), then enemy sites (own-site-required), then any pair outside the following transitions (invalid-step). Permit precisely vacant → 1, 1 → 2, 2 → 3, settlement → city and city → metropolis. A success (developed) spends the slot and emits one piece.developed event containing before, after and owner. Count it under cities-and-knights.developments. A refusal leaves the slot unchanged and emits no event. A subsequent fixture can use the resulting piece and a fresh slot. This does not grant another turn.
 
+#### REQ: guilds
+
+For player-placed expansion matches, resolve the five city hooks from the same development module as propose. The host chooses the preset and owns die rolls, turn progression and tile geometry. Keep the original CLI development experiment and fixed fixtures independent of the placed economy.
+
+Each of two to four players starts with zero paper, coin and cloth and three zero improvement levels. No placement award. On the nineteen-tile island weavers supply cloth on tiles 1, 4, 7, 10, 13 and 16. Of the rest, even-numbered wood tiles supply paper and odd-numbered stone tiles supply coin. Farm and Iron World change regular resources but preserve guilds. Whenever a tile produces, each city or metropolis on its corners grants its owner one unit of the guild commodity in addition to normal resources. Two adjacent cities owned by the same seat earn two. A knight or settlement produces no commodity.
+
+#### REQ: improvements
+
+The active player spends one action to buy the exact next level (one to five) on one track. Require a surviving city or metropolis and pay the new level in the matching commodity. Do not charge ordinary resources. Each purchased level immediately grants the supplies below. The host displays prices, rewards and the threshold from cityRules.
+
+| Track | Pay in | Immediate reward |
+| --- | --- | --- |
+| Science | Paper | One wood and one stone |
+| Politics | Coin | Two stone |
+| Trade | Cloth | Three wood |
+
+Retain goods and levels after losing the last city, and pause improvements until another city or metropolis is present. A level of two or higher on any single track unlocks ordinary city-to-metropolis proposals for that player, still subject to the existing board and cost checks. Lower levels across different tracks do not combine. The player still pays the existing metropolis cost. Other actions pass this filter unchanged.
+
 ## Acceptance Criteria
 
 ### AC: development
@@ -32,6 +50,14 @@ Reject spent slots first (spent), then enemy sites (own-site-required), then any
 **Given** 7 current pieces, 6 targets, 2 ownership states and 2 slots, **when** all 168 are checked, **then** exactly five succeed. Prove eligibility, refusal safety and one-shot commitment in Lean. Check skipped levels, terminal pieces, enemy sites, repeat use and all five event payloads.
 
 See the [host composition contract](https://github.com/sneat-games/hextlers/blob/892badbc95e16f8582d4790f5406fe2fc4f7c954/spec/features/rule-composition/README.md).
+
+### AC: guilds
+
+**Given** all 19 guilds and each of the four base levels, **when** a tile produces, **then** the 76 typed income cases agree with Lean. Verify mixed owners, repeated ownership and surviving metropolises at two, three and four seats. New placement alone awards no goods.
+
+### AC: improvements
+
+**Given** the three tracks and either city availability, **when** testing current levels zero through five, proposed levels zero through six and balances zero through six, **then** all 1,764 permission and result rows agree with Lean. Check all 216 unlock combinations, a changed threshold, the five-level cap, insufficient funds, replayed and malformed offers, immediate rewards and preservation on city loss. The real host must also run placed games and test turn consumption, selected modules, resources, replay and presentation.
 
 ## Open Questions
 

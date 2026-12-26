@@ -2,7 +2,9 @@
 
 The source repository for the `cities-and-knights` extension to [Hextlers](https://github.com/sneat-games/hextlers). The working title may change before release. This is a trusted, early rule experiment. No marketplace listing or playability claim.
 
-Place a level-one knight on a vacant site you control, promote it one step at a time or improve a settlement to a city and then a metropolis. A development emits a single event. This pack also supplies the knight and habitation capabilities for [Conquestor](https://github.com/sneat-games/hextlers-ext-conquestor). Costs, trade and a full board remain future work.
+Place a level-one knight on a vacant site you control, promote it one step at a time or improve a settlement to a city and then a metropolis. A development emits a single event. This pack also supplies the knight and habitation capabilities for [Conquestor](https://github.com/sneat-games/hextlers-ext-conquestor). In player-placed Cities & Knights matches, each city and metropolis earns one guild commodity when its tile produces. Buy a Science level with paper, Politics with coin or Trade with cloth. Each new level costs its number in matching goods and grants ordinary supplies. Reach level two on any track to unlock the metropolis upgrade. Check the [guild and improvement rules](spec/features/cities-and-knights/README.md#req-guilds) for the full cost and reward table.
+
+This is a Hextlers-specific economy. Progress cards, barbarians, city races and a trade market remain outside this release.
 
 | Contract | Source |
 | --- | --- |
@@ -14,13 +16,13 @@ Place a level-one knight on a vacant site you control, promote it one step at a 
 
 ## Verify a trusted checkout
 
-Use Go 1.27.3, Lean 4.36.0, Specs Core CLI 0.68.1 and Python 3.10 or later. Give the check a clean Hextlers checkout at [the exact host commit](https://github.com/sneat-games/hextlers/tree/892badbc95e16f8582d4790f5406fe2fc4f7c954). The first run may download Go dependencies.
+Use Go 1.27.3, Lean 4.36.0, Specs Core CLI 0.68.1 and Python 3.10 or later. Give the check a clean Hextlers checkout whose origin/main history includes [the pinned host commit](https://github.com/sneat-games/hextlers/tree/892badbc95e16f8582d4790f5406fe2fc4f7c954). The first run may download Go dependencies.
 
 ```sh
 python3 scripts/check.py /path/to/hextlers
 ```
 
-The check exports the exact host commit into a temporary directory, substitutes this pack, builds the real hextler CLI and verifies the selected fingerprint against the files here. The host and Starlark together must agree with Lean on all 168 development fixtures with five successes. Only 84 ready slots invoke Starlark. The bundled CLI runs from a temporary host root. Use the Python command above in this repository. A second build deliberately changes the policy and must fail at the expected input. The model's proofs do not cover the runtime. Never run untrusted models on a machine with credentials.
+The check exports the exact host commit into a temporary directory, substitutes this pack, builds the real hextler CLI and verifies the selected fingerprint against the files here. The host and Starlark together must agree with Lean on all 168 development fixtures with five successes. Only 84 ready slots invoke Starlark. The bundled CLI runs from a temporary host root. Use the Python command above in this repository. A second build deliberately changes the policy and must fail at the expected input. The [companion tests](scripts/city_test.go) also run in the pinned module. They compare 2,056 guild, improvement and metropolis results with Lean, verify examples for two to four seats and reject a changed unlock threshold. The pinned host predates the board hooks. Production integration and replay are tested separately in the game repository. The model's proofs do not cover the runtime. Never run untrusted models on a machine with credentials.
 
 ## Contributing
 
