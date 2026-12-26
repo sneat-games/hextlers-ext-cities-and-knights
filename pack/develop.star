@@ -24,19 +24,30 @@ CITY_RULES = {
     "unlock": 2,
 }
 
+# Standard's six resource slots are wood, stone, brick, iron, grain, wool.
+# A -1 marks a second resource instead of paper (0), coin (1) or cloth (2).
+TERRAIN_GUILDS = {0: 0, 1: 1, 2: -1, 3: -1, 4: -1, 5: 2}
+
 def city_setup(s):
     s["cityRules"] = CITY_RULES
     s["goods"] = [[]] + [[0, 0, 0] for _ in s["bank"][1:]]
     s["levels"] = [[]] + [[0, 0, 0] for _ in s["bank"][1:]]
-    # Brick and iron overlays preserve the guild of the underlying tile.
-    s["guilds"] = [2 if i % 3 == 1 else i % 2 for i in range(len(s["tiles"]))]
+    if len(s["bank"][1]) == 6 and s.get("terrain"):
+        s["guilds"] = [TERRAIN_GUILDS[tile[0]] for tile in s["terrain"]]
+    else:
+        # Older boards and fixtures assigned guilds by tile position.
+        s["guilds"] = [2 if i % 3 == 1 else i % 2 for i in range(len(s["tiles"]))]
 
 def city_produce(s, i):
+    # Standard pays the first resource. Only pay the city's bonus here.
     guild = s["guilds"][i]
     for corner in s["tiles"][i]:
         owner, base, _ = s["sites"][corner]
         if base in (2, 3):
-            s["goods"][owner][guild] += 1
+            if guild == -1:
+                s["bank"][owner][s["terrain"][i][0]] += 1
+            else:
+                s["goods"][owner][guild] += 1
 
 # specscore:implements feature/cities-and-knights#req:events
 def city_event(s, red, event):
