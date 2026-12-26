@@ -65,7 +65,59 @@ def reason : Decision → String
   | .spent => "spent" | .foreignSite => "own-site-required"
   | .invalid => "invalid-step" | .developed => "developed"
 
-def main : IO Unit := do
+-- specscore:formalizes feature/cities-and-knights#req:guilds
+def guild (tile : Nat) : Nat :=
+  if [1,4,7,10,13,16].contains tile then 2 else tile % 2
+
+def income (base : Nat) : Nat := if base = 2 ∨ base = 3 then 1 else 0
+
+-- specscore:formalizes feature/cities-and-knights#req:improvements
+def reward (track : Nat) : Nat × Nat :=
+  match track with
+  | 0 => (1,1)
+  | 1 => (0,2)
+  | _ => (3,0)
+
+def eligible (city : Bool) (level target goods : Nat) : Prop :=
+  city ∧ target = level + 1 ∧ target ≤ 5 ∧ target ≤ goods
+
+instance (c : Bool) (l t g : Nat) : Decidable (eligible c l t g) := by
+  unfold eligible
+  infer_instance
+
+def unlock (science politics trade : Nat) : Bool :=
+  science ≥ 2 || politics ≥ 2 || trade ≥ 2
+
+theorem improvement (c : Bool) (l t g : Nat) (ok : eligible c l t g) :
+    l < t ∧ t ≤ 5 ∧ g - t + t = g := by
+  unfold eligible at ok
+  omega
+
+theorem pause (l t g : Nat) : ¬eligible false l t g := by
+  simp [eligible]
+
+def showCity : IO Unit := do
+  for i in [:19] do
+    for base in [:4] do
+      IO.println s!"guild {i} {base} {guild i} {income base}"
+  for a in [:6] do
+    for b in [:6] do
+      for c in [:6] do
+        IO.println s!"unlock {a} {b} {c} {unlock a b c}"
+  for j in [:3] do
+    for city in [false,true] do
+      for l in [:6] do
+        for t in [:7] do
+          for g in [:7] do
+            let key := s!"improve {j} {city} {l} {t} {g}"
+            if eligible city l t g then
+              IO.println s!"{key} true {t} {g-t} {(reward j).1} {(reward j).2}"
+            else
+              IO.println s!"{key} false {l} {g} 0 0"
+
+def main (args : List String) : IO Unit := do
+  if args == ["city"] then
+    return ← showCity
   let pieces := [Piece.one, .two, .three, .settlement, .city, .metropolis]
   for before in none :: pieces.map some do
     for after in pieces do
