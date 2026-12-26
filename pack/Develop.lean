@@ -96,6 +96,49 @@ theorem improvement (c : Bool) (l t g : Nat) (ok : eligible c l t g) :
 theorem pause (l t g : Nat) : ¬eligible false l t g := by
   simp [eligible]
 
+-- specscore:formalizes feature/cities-and-knights#req:events
+def earns (red event score held level : Nat) : Bool :=
+  decide (1 ≤ red ∧ red ≤ 6 ∧ 1 ≤ event ∧ event ≤ 3 ∧
+          0 < score ∧ held = 0 ∧ 1 ≤ level ∧ level ≤ 5 ∧ red ≤ level + 1)
+
+theorem awardRequiresEmpty (red event score held level : Nat)
+    (h : earns red event score held level) : score > 0 ∧ held = 0 := by
+  simp [earns] at h
+  omega
+
+theorem quietFace (red event score held level : Nat) (h : 4 ≤ event) :
+    earns red event score held level = false := by
+  simp [earns]
+  omega
+
+theorem exactThreshold (red event level : Nat) (r : red ∈ [1,2,3,4,5,6])
+    (e : event ∈ [1,2,3]) (l : level ≤ 5) :
+    earns red event 1 0 level ↔ 0 < level ∧ red ≤ level + 1 := by
+  simp [earns] at *
+  omega
+
+def cityEvent (active red event : Nat) (scores cards : List Nat) (levels : List (List Nat)) :
+    List Nat × List Nat :=
+  let seats := (List.range (scores.length - 1)).map Nat.succ
+  let order := seats.drop (active - 1) ++ seats.take (active - 1)
+  let awards := order.filter fun seat =>
+    earns red event (scores[seat]?.getD 0) (cards[seat]?.getD 0)
+      ((levels[seat]?.getD [])[event - 1]?.getD 0)
+  let after := cards.zipIdx.map fun (card, seat) => if awards.contains seat then 1 else card
+  (awards, after)
+
+def showEvents : IO Unit := do
+  for red in [1:7] do
+    for event in [1:7] do
+      for track in [:3] do
+        for level in [:6] do
+          for score in [0,1] do
+            for held in [0,1] do
+              let tested := (List.range 3).map fun i => if i = track then level else 0
+              let levels := [[], [5,5,5], [0,0,0], tested, [5,5,5]]
+              let (awards, after) := cityEvent 3 red event [0,1,1,score,1] [0,0,0,held,0] levels
+              IO.println s!"{red} {event} {track} {level} {score} {held} {awards} {after}"
+
 def showCity : IO Unit := do
   for i in [:19] do
     for base in [:4] do
@@ -116,6 +159,8 @@ def showCity : IO Unit := do
               IO.println s!"{key} false {l} {g} 0 0"
 
 def main (args : List String) : IO Unit := do
+  if args == ["events"] then
+    return ← showEvents
   if args == ["city"] then
     return ← showCity
   let pieces := [Piece.one, .two, .three, .settlement, .city, .metropolis]
