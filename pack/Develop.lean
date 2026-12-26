@@ -71,6 +71,24 @@ def guild (tile : Nat) : Nat :=
 
 def income (base : Nat) : Nat := if base = 2 ∨ base = 3 then 1 else 0
 
+-- Slots 0–5 are wood, stone, brick, iron, grain and wool.
+-- Standard pays the first resource. This model describes the extra card.
+def terrainGuild (resource : Fin 6) : Option (Fin 3) :=
+  match resource.val with
+  | 0 => some 0 -- paper
+  | 1 => some 1 -- coin
+  | 5 => some 2 -- cloth
+  | _ => none
+
+def cityBonus (resource : Fin 6) (base : Fin 4) : List Nat :=
+  let slot := match terrainGuild resource with
+    | some commodity => 6 + commodity.val
+    | none => resource.val
+  (List.range 9).map fun i => if i = slot then income base.val else 0
+
+theorem exactlyOneBonus : ∀ r : Fin 6, ∀ b : Fin 4,
+    (cityBonus r b).sum = (if b.val ≥ 2 then 1 else 0) := by decide
+
 -- specscore:formalizes feature/cities-and-knights#req:improvements
 def reward (track : Nat) : Nat × Nat :=
   match track with
@@ -139,6 +157,12 @@ def showEvents : IO Unit := do
               let (awards, after) := cityEvent 3 red event [0,1,1,score,1] [0,0,0,held,0] levels
               IO.println s!"{red} {event} {track} {level} {score} {held} {awards} {after}"
 
+def showTerrain : IO Unit := do
+  for r in List.finRange 6 do
+    for b in List.finRange 4 do
+      let tag := (terrainGuild r).elim "-1" fun j => toString j.val
+      IO.println s!"{r.val} {b.val} {tag} {cityBonus r b}"
+
 def showCity : IO Unit := do
   for i in [:19] do
     for base in [:4] do
@@ -159,6 +183,8 @@ def showCity : IO Unit := do
               IO.println s!"{key} false {l} {g} 0 0"
 
 def main (args : List String) : IO Unit := do
+  if args == ["terrain"] then
+    return ← showTerrain
   if args == ["events"] then
     return ← showEvents
   if args == ["city"] then

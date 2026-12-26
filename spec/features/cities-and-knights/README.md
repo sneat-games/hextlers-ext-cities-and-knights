@@ -29,7 +29,20 @@ Reject spent slots first (spent), then enemy sites (own-site-required), then any
 
 For player-placed expansion matches, resolve the six city hooks from the same development module as propose. The host chooses the preset and owns die rolls, turn progression and tile geometry. Keep the original CLI development experiment and fixed fixtures independent of the placed economy.
 
-Each of two to four players starts with zero paper, coin and cloth and three zero improvement levels. No placement award. On the nineteen-tile island weavers supply cloth on tiles 1, 4, 7, 10, 13 and 16. Of the rest, even-numbered wood tiles supply paper and odd-numbered stone tiles supply coin. Farm and Iron World change regular resources but preserve guilds. Whenever a tile produces, each city or metropolis on its corners grants its owner one unit of the guild commodity in addition to normal resources. Two adjacent cities owned by the same seat earn two. A knight or settlement produces no commodity.
+Each of two to four players starts with zero paper, coin and cloth and three zero improvement levels. This pack pays no bonus during placement. Standard handles the starting resources and calls `city_produce` once for each producing tile during play.
+
+On a board with six resource slots and terrain data, read the resource ID from the first field of each terrain row after applying terrain changes. Standard pays one matching resource per adjacent settlement, city or metropolis. For each adjacent city or metropolis the expansion pays its owner exactly one additional card, even on another player's turn. Knights and settlements earn no bonus. Two cities on the same tile earn two bonuses, including when both belong to the same seat.
+
+| Terrain and resource ID | Guild ID | Total city or metropolis income |
+| --- | --- | --- |
+| Wood (0) | 0 | One wood and one paper |
+| Stone (1) | 1 | One stone and one coin |
+| Brick (2) | −1 | Two brick |
+| Iron (3) in Iron World | −1 | Two iron |
+| Grain (4) | −1 | Two grain |
+| Wool (5) | 2 | One wool and one cloth |
+
+Guild −1 means no commodity. Older boards with fewer resource slots and fixtures without terrain retain their positional guilds. On those boards tile indices 1, 4, 7, 10, 13 and 16 grant cloth. The remaining even indices grant paper and odd indices grant coin.
 
 #### REQ: improvements
 
@@ -61,7 +74,7 @@ See the [host composition contract](https://github.com/sneat-games/hextlers/blob
 
 ### AC: guilds
 
-**Given** all 19 guilds and each of the four base levels, **when** a tile produces, **then** the 76 typed income cases agree with Lean. Verify mixed owners, repeated ownership and surviving metropolises at two, three and four seats. New placement alone awards no goods.
+**Given** six terrain resources and four base levels, **when** a tile produces, **then** all 24 guild IDs and changes across six resources and three commodities agree with Lean. Prove that the bonus totals one card for a city or metropolis and zero otherwise. Verify mixed owners, repeated ownership, knights and metropolises at two, three and four seats. Setup pays no bonus. Check all 76 legacy income cases across 19 tiles and four base levels, including separate examples of a four-slot board with terrain and a six-slot fixture without terrain.
 
 ### AC: improvements
 
