@@ -1,0 +1,20 @@
+{
+  "id": "cities-and-knights",
+  "revision": 1,
+  "provides": ["military.knight-levels@1", "structures.settlements@1", "structures.cities@1"],
+  "rule": "cities-and-knights#req:develop",
+  "action": {
+    "name": "develop",
+    "inputs": [
+      ["vacant", "1", "2", "3", "settlement", "city", "metropolis"],
+      ["1", "2", "3", "settlement", "city", "metropolis"],
+      ["own", "enemy"]
+    ],
+    "accept": "developed",
+    "reject": ["own-site-required", "invalid-step"],
+    "event": "piece.developed",
+    "metric": "cities-and-knights.developments"
+  },
+  "proofs": ["success", "rejection", "once"],
+  "successes": 5
+}
