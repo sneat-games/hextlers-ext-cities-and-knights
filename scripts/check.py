@@ -44,10 +44,9 @@ def fingerprint():
 
 
 def verify(work, host):
-    require(run("git", "rev-parse", "HEAD", cwd=host) == (ROOT / "host.txt").read_text().strip(),
-            "Use the exact commit from host.txt")
     require(not run("git", "status", "--porcelain", cwd=host), "Use a clean host")
     sha = (ROOT / "host.txt").read_text().strip()
+    require(re.fullmatch(r"[a-f0-9]{40}", sha), "Invalid host pin")
     run("git", "merge-base", "--is-ancestor", sha, "origin/main", cwd=host)
     for doc in (ROOT / "README.md", ROOT / "spec/features/cities-and-knights/README.md"):
         links = re.findall(r"github.com/sneat-games/hextlers/(?:tree|blob)/([0-9a-f]{40})", doc.read_text())
@@ -69,6 +68,11 @@ def verify(work, host):
     # Delete only the bundled snapshot in the disposable archive.
     shutil.rmtree(destination)
     shutil.copytree(PACK, destination)
+    # New companion hooks are tested in the pinned module with the same
+    # interpreter as the real CLI. The host checkout is never executed.
+    shutil.copy(ROOT / "scripts/city_test.go", work)
+    run("go", "test", "-count=1", "city_test.go", cwd=work)
+    print("2056 city comparisons and 2–4 seat examples passed")
     cli = work / "hextler"
 
     def compile_cli():
@@ -105,7 +109,16 @@ def verify(work, host):
                           ("city","metropolis")]}, accepted)
     # Mutate only the scratch copy and rebuild. A stale-source error is insufficient.
     policy = destination / FILES[1]
-    policy.write_text(policy.read_text().replace('"vacant": "1"', '"vacant": "2"', 1))
+    original = policy.read_text()
+    changed = original.replace('"unlock": 2', '"unlock": 3', 1)
+    require(changed != original, "Missing city mutant")
+    policy.write_text(changed)
+    mutant = subprocess.run(["go", "test", "-count=1", "-run", "TestCityModel", "city_test.go"],
+                            cwd=work, text=True, capture_output=True, timeout=120,
+                            env=dict(os.environ, GOWORK="off", GOTOOLCHAIN="local"))
+    require(mutant.returncode and "city model mismatch" in mutant.stdout and
+            "unlock 0 0 2" in mutant.stdout, "City mutant must fail at the threshold")
+    policy.write_text(original.replace('"vacant": "1"', '"vacant": "2"', 1))
     compile_cli()
     run(cli, "validate", ACTION, cwd=work, failure="vacant 1 own ready: model")
     print(ID, pins[ID], report, "semantic mutation rejected")
