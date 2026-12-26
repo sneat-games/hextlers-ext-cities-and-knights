@@ -1,6 +1,8 @@
 package city
 
 import (
+	"bytes"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -142,4 +144,96 @@ def board():
         trial(n)
 board()
 `)
+}
+
+// specscore:verifies feature/cities-and-knights#ac:events
+func TestCityEvents(t *testing.T) {
+	source, err := os.ReadFile("packs/cities-and-knights/Develop.lean")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof := exec.Command("lean", "-DwarningAsError=true", "--stdin")
+	proof.Stdin = bytes.NewReader(append(source, "\n#print axioms awardRequiresEmpty\n#print axioms quietFace\n#print axioms exactThreshold\n"...))
+	proofOutput, err := proof.CombinedOutput()
+	const expected = "'awardRequiresEmpty' depends on axioms: [propext, Classical.choice, Quot.sound]\n" +
+		"'quietFace' depends on axioms: [propext, Quot.sound]\n" +
+		"'exactThreshold' depends on axioms: [propext, Classical.choice, Quot.sound]\n"
+	if err != nil || !strings.HasSuffix(string(proofOutput), expected) {
+		t.Fatalf("unexpected proof audit: %v\n%s", err, proofOutput)
+	}
+	raw, err := exec.Command("lean", "-DwarningAsError=true", "--run", "packs/cities-and-knights/Develop.lean", "events").CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, raw)
+	}
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	rows := evaluate(t, `
+def compare_events():
+    result=[]
+    for red in range(1,7):
+        for event in range(1,7):
+            for track in range(3):
+                for level in range(6):
+                    for score in [0,1]:
+                        for held in [0,1]:
+                            levels = [0,0,0]
+                            levels[track] = level
+                            s = {"p":3, "score":[0,1,1,score,1], "cards":[0,0,0,held,0],
+                                 "levels":[[],[5,5,5],[0,0,0],levels,[5,5,5]], "awards":[2]}
+                            city_event(s,red,event)
+                            fields=[red,event,track,level,score,held,s["awards"],s["cards"]]
+                            result.append(" ".join([str(x) for x in fields]))
+    return result
+rows=compare_events()
+`)["rows"].(*starlark.List)
+	if len(lines) != 2595 || rows.Len() != 2592 {
+		t.Fatalf("unexpected event row counts, Lean %d with headers and Starlark %d", len(lines), rows.Len())
+	}
+	for i, want := range lines[3:] {
+		got, _ := starlark.AsString(rows.Index(i))
+		if want != got {
+			t.Fatalf("event model mismatch on %d: Lean %q, Starlark %q", i, want, got)
+		}
+	}
+}
+
+// specscore:verifies feature/cities-and-knights#ac:events
+func TestCityEventExamples(t *testing.T) {
+	evaluate(t, `
+def check_events():
+    for n in [2,3,4]:
+        for active in range(1,n+1):
+            s = {"p":active, "score":[0]+[1]*n, "cards":[0]*(n+1), "levels":[[]]+[[1,2,5]]*n,
+                 "sites":[[1,1,[]]], "goods":[[]]+[[4,2,1]]*n}
+            city_event(s,3,1)
+            if s["awards"] != []:
+                fail("science over threshold")
+            city_event(s,3,2)
+            if s["awards"] != list(range(active,n+1))+list(range(1,active)):
+                fail("politics order")
+            city_event(s,6,3)
+            if s["awards"] != [] or s["cards"] != [0]+[1]*n:
+                fail("full slots")
+            s["cards"][active]=0
+            city_event(s,6,3)
+            if s != {"p":active, "score":[0]+[1]*n, "cards":[0]+[1]*n, "levels":[[]]+[[1,2,5]]*n,
+                     "sites":[[1,1,[]]], "goods":[[]]+[[4,2,1]]*n, "awards":[active]}:
+                fail("trade eligible without city or unrelated mutation")
+            city_event(s,2,4)
+            if s["awards"] != []:
+                fail("stale awards")
+check_events()
+`)
+	pack, err := starlark.ExecFileOptions(&syntax.FileOptions{}, &starlark.Thread{}, "packs/cities-and-knights/develop.star", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []starlark.Value{starlark.MakeInt(0), starlark.MakeInt(7), starlark.True, starlark.String("2")} {
+		for _, faces := range []starlark.Tuple{{bad, starlark.MakeInt(1)}, {starlark.MakeInt(1), bad}} {
+			s := starlark.NewDict(0)
+			_, err := starlark.Call(&starlark.Thread{}, pack["city_event"], append(starlark.Tuple{s}, faces...), nil)
+			if err == nil || !strings.Contains(err.Error(), "invalid city die") || s.Len() != 0 {
+				t.Fatalf("dice %s: %v state %s", faces, err, s)
+			}
+		}
+	}
 }

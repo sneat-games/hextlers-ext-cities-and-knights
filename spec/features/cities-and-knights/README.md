@@ -27,7 +27,7 @@ Reject spent slots first (spent), then enemy sites (own-site-required), then any
 
 #### REQ: guilds
 
-For player-placed expansion matches, resolve the five city hooks from the same development module as propose. The host chooses the preset and owns die rolls, turn progression and tile geometry. Keep the original CLI development experiment and fixed fixtures independent of the placed economy.
+For player-placed expansion matches, resolve the six city hooks from the same development module as propose. The host chooses the preset and owns die rolls, turn progression and tile geometry. Keep the original CLI development experiment and fixed fixtures independent of the placed economy.
 
 Each of two to four players starts with zero paper, coin and cloth and three zero improvement levels. No placement award. On the nineteen-tile island weavers supply cloth on tiles 1, 4, 7, 10, 13 and 16. Of the rest, even-numbered wood tiles supply paper and odd-numbered stone tiles supply coin. Farm and Iron World change regular resources but preserve guilds. Whenever a tile produces, each city or metropolis on its corners grants its owner one unit of the guild commodity in addition to normal resources. Two adjacent cities owned by the same seat earn two. A knight or settlement produces no commodity.
 
@@ -42,6 +42,14 @@ The active player spends one action to buy the exact next level (one to five) on
 | Trade | Cloth | Three wood |
 
 Retain goods and levels after losing the last city, and pause improvements until another city or metropolis is present. A level of two or higher on any single track unlocks ordinary city-to-metropolis proposals for that player, still subject to the existing board and cost checks. Lower levels across different tracks do not combine. The player still pays the existing metropolis cost. Other actions pass this filter unchanged.
+
+#### REQ: events
+
+Before each expansion production step, the host calls `city_event(s, red, event)` once with the red die and the event die from the recorded roll. Validate both as integers from one to six before changing any state. Science corresponds to event face one, Politics to two and Trade to three. Faces four through six award no cards in this trial.
+
+Start with the active player and go clockwise once, wrapping from the last seat to seat one. Give one Emergency Timber card to each living seat with an empty slot, a level of one through five on the matching track and a red die no higher than its level plus one. The score must be positive. Retained levels count even after the last city falls. An improvement purchase itself grants no card. A seat can hold only one card.
+
+Replace `awards` on every roll with the ordered list of actual recipients, empty if nobody qualifies. Change only that list and the newly filled slots in `cards`. The host handles when a player can use the card.
 
 ## Acceptance Criteria
 
@@ -58,6 +66,10 @@ See the [host composition contract](https://github.com/sneat-games/hextlers/blob
 ### AC: improvements
 
 **Given** the three tracks and either city availability, **when** testing current levels zero through five, proposed levels zero through six and balances zero through six, **then** all 1,764 permission and result rows agree with Lean. Check all 216 unlock combinations, a changed threshold, the five-level cap, insufficient funds, replayed and malformed offers, immediate rewards and preservation on city loss. The real host must also run placed games and test turn consumption, selected modules, resources, replay and presentation.
+
+### AC: events
+
+**Given** each pair of die faces, **when** applying the event across three tracks, six levels, living and eliminated seats and empty and occupied slots, **then** Lean and Starlark must agree on recipients in order and all final hands for 2,592 cases. Prove that recipients are alive and have space, that faces four to six grant nothing and that the red threshold is inclusive. Check each starting seat on boards of two to four players, retained levels with no city, a repeated award, an empty result following a previous award, unchanged commodities and invalid die rejection before mutation.
 
 ## Open Questions
 

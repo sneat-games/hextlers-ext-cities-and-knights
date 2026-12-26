@@ -38,6 +38,24 @@ def city_produce(s, i):
         if base in (2, 3):
             s["goods"][owner][guild] += 1
 
+# specscore:implements feature/cities-and-knights#req:events
+def city_event(s, red, event):
+    for face in (red, event):
+        if type(face) != "int" or face < 1 or face > 6:
+            fail("invalid city die")
+    s["awards"] = []
+    if event > 3:
+        return
+    # Each player has one slot for Emergency Timber. Improvements persist
+    # through a siege, so only elimination disqualifies an otherwise eligible seat.
+    n = len(s["score"]) - 1
+    for offset in range(n):
+        seat = (s["p"] - 1 + offset) % n + 1
+        level = s["levels"][seat][event - 1]
+        if s["score"][seat] > 0 and s["cards"][seat] == 0 and level > 0 and level <= 5 and red <= level + 1:
+            s["cards"][seat] = 1
+            s["awards"].append(seat)
+
 # specscore:implements feature/cities-and-knights#req:improvements
 def city_offers(s):
     levels = s["levels"][s["p"]]

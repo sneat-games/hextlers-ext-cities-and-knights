@@ -4,7 +4,9 @@ The source repository for the `cities-and-knights` extension to [Hextlers](https
 
 Place a level-one knight on a vacant site you control, promote it one step at a time or improve a settlement to a city and then a metropolis. A development emits a single event. This pack also supplies the knight and habitation capabilities for [Conquestor](https://github.com/sneat-games/hextlers-ext-conquestor). In player-placed Cities & Knights matches, each city and metropolis earns one guild commodity when its tile produces. Buy a Science level with paper, Politics with coin or Trade with cloth. Each new level costs its number in matching goods and grants ordinary supplies. Reach level two on any track to unlock the metropolis upgrade. Check the [guild and improvement rules](spec/features/cities-and-knights/README.md#req-guilds) for the full cost and reward table.
 
-This is a Hextlers-specific economy. Progress cards, barbarians, city races and a trade market remain outside this release.
+Cities & Knights revision 3 awards Emergency Timber on qualifying event rolls. Science, Politics and Trade correspond to event faces one, two and three. If your matching improvement is at level two, for example, a red die of one through three earns you a card when your slot is empty. Your levels still count if you lose your last city. [Card awards](spec/features/cities-and-knights/README.md#req-events) happen before production. Buying a level earns supplies only.
+
+This original Hextlers trial has one card type, one slot per player and no award on event faces four through six. Other progress cards, barbarians and city races remain open.
 
 | Contract | Source |
 | --- | --- |
@@ -23,6 +25,8 @@ python3 scripts/check.py /path/to/hextlers
 ```
 
 The check exports the exact host commit into a temporary directory, substitutes this pack, builds the real hextler CLI and verifies the selected fingerprint against the files here. The host and Starlark together must agree with Lean on all 168 development fixtures with five successes. Only 84 ready slots invoke Starlark. The bundled CLI runs from a temporary host root. Use the Python command above in this repository. A second build deliberately changes the policy and must fail at the expected input. The [companion tests](scripts/city_test.go) also run in the pinned module. They compare 2,056 guild, improvement and metropolis results with Lean, verify examples for two to four seats and reject a changed unlock threshold. The pinned host predates the board hooks. Production integration and replay are tested separately in the game repository. The model's proofs do not cover the runtime. Never run untrusted models on a machine with credentials.
+
+For events, the same check compares 2,592 recipient lists and resulting hands, audits three Lean proofs, checks invalid dice and tests clockwise order for every active seat at two to four players. The game host owns the random draws and the pre-roll decision.
 
 ## Contributing
 
