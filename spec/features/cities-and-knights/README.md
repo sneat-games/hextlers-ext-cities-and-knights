@@ -64,6 +64,12 @@ Start with the active player and go clockwise once, wrapping from the last seat 
 
 Replace `awards` on every roll with the ordered list of actual recipients, empty if nobody qualifies. Change only that list and the newly filled slots in `cards`. The host handles when a player can use the card.
 
+#### REQ: walls
+
+Offer `["wall", vertex]` on a player's own city or metropolis. Require two bricks, a site with no wall and fewer than three walls in use by that player. Charge the bricks once in `city_apply` and record the owner at that vertex in `walls`. Other players' walls use their own allowance. Walls score no points.
+
+The host asks `city_limit(s, seat)` for that seat’s safe hand size on seven. Start at seven cards and add two per wall. Reconcile after board changes. Keep the wall when promoting a city, and clear it immediately if the building falls, loses city status or changes hands. The owner can then build another wall.
+
 ## Acceptance Criteria
 
 ### AC: development
@@ -83,6 +89,10 @@ See the [host composition contract](https://github.com/sneat-games/hextlers/blob
 ### AC: events
 
 **Given** each pair of die faces, **when** applying the event across three tracks, six levels, living and eliminated seats and empty and occupied slots, **then** Lean and Starlark must agree on recipients in order and all final hands for 2,592 cases. Prove that recipients are alive and have space, that faces four to six grant nothing and that the red threshold is inclusive. Check each starting seat on boards of two to four players, retained levels with no city, a repeated award, an empty result following a previous award, unchanged commodities and invalid die rejection before mutation.
+
+### AC: walls
+
+**Given** every combination of ownership, four building levels, zero to three other walls and zero to three bricks, **when** offering, buying or losing a wall, **then** Lean and Starlark agree on 128 decisions, balances, hand limits and retention outcomes. Prove an accepted purchase raises protection by two to at most thirteen and spends exactly two bricks. Reject duplicate sites and malformed indices. Check another owner’s hand and walls remain unchanged.
 
 ## Open Questions
 

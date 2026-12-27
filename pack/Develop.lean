@@ -182,7 +182,38 @@ def showCity : IO Unit := do
             else
               IO.println s!"{key} false {l} {g} 0 0"
 
+-- specscore:formalizes feature/cities-and-knights#req:walls
+def wallLimit (count : Nat) := 7 + 2 * count
+
+def standing (own : Bool) (base : Nat) : Bool :=
+  own && (base == 2 || base == 3)
+
+def canBuild (own built : Bool) (base count bricks : Nat) : Bool :=
+  standing own base && !built && count < 3 && bricks ≥ 2
+
+theorem protectedHand (own built : Bool) (base count bricks : Nat)
+    (h : canBuild own built base count bricks) :
+    wallLimit (count+1) = wallLimit count + 2 ∧ wallLimit (count+1) ≤ 13 ∧
+    bricks - 2 + 2 = bricks := by
+  simp [canBuild] at h
+  unfold wallLimit
+  omega
+
+def showWalls : IO Unit := do
+  for own in [false,true] do
+    for base in [:4] do
+      for count in [:4] do
+        for bricks in [:4] do
+          let ok := canBuild own false base count bricks
+          let after := count + (if ok then 1 else 0)
+          let paid := if ok then 2 else 0
+          let prefixRow := s!"{own} {base} {count} {bricks} {ok} {bricks-paid} {wallLimit after}"
+          -- If one additional wall had been present, would it survive?
+          IO.println s!"{prefixRow} {standing own base}"
+
 def main (args : List String) : IO Unit := do
+  if args == ["walls"] then
+    return ← showWalls
   if args == ["terrain"] then
     return ← showTerrain
   if args == ["events"] then
