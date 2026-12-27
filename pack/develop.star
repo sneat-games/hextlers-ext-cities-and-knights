@@ -29,6 +29,9 @@ CITY_RULES = {
 TERRAIN_GUILDS = {0: 0, 1: 1, 2: -1, 3: -1, 4: -1, 5: 2}
 
 def city_setup(s):
+    s["walls"] = [0]*len(s["sites"])
+    if "cost" in s:
+        s["cost"]["wall"] = WALL_PRICE[:]
     s["cityRules"] = CITY_RULES
     s["goods"] = [[]] + [[0, 0, 0] for _ in s["bank"][1:]]
     s["levels"] = [[]] + [[0, 0, 0] for _ in s["bank"][1:]]
@@ -67,15 +70,40 @@ def city_event(s, red, event):
             s["cards"][seat] = 1
             s["awards"].append(seat)
 
+# specscore:implements feature/cities-and-knights#req:walls
+WALL_PRICE = [0,0,2,0,0,0]
+
+def wall_count(s, p):
+    return len([owner for owner in s["walls"] if owner == p])
+
+def city_limit(s, p):
+    return 7 + 2 * wall_count(s,p)
+
+def city_reconcile(s):
+    for i, (owner,base,_) in enumerate(s["sites"]):
+        if s["walls"][i] != owner or base not in (2,3):
+            s["walls"][i] = 0
+
+def can_wall(s, i):
+    p = s["p"]
+    if type(i) != "int" or i < 0 or i >= len(s["sites"]):
+        return False
+    owner, base, _ = s["sites"][i]
+    return (owner == p and base in (2,3) and not s["walls"][i] and
+            wall_count(s,p) < 3 and s["bank"][p][2] >= WALL_PRICE[2])
+
 # specscore:implements feature/cities-and-knights#req:improvements
 def city_offers(s):
     levels = s["levels"][s["p"]]
-    return [["improve", j, level + 1] for j, level in enumerate(levels)
-            if level < len(s["cityRules"]["price"])]
+    moves = [["improve", j, level + 1] for j, level in enumerate(levels)
+             if level < len(s["cityRules"]["price"])]
+    return moves + [["wall", i] for i in range(len(s["sites"])) if can_wall(s,i)]
 
 def city_permit(s, m):
     if not m:
         return False
+    if m[0] == "wall":
+        return len(m) == 2 and can_wall(s,m[1])
     if m[0] == "metropolis":
         return max(s["levels"][s["p"]]) >= s["cityRules"]["unlock"]
     if m[0] != "improve":
@@ -94,6 +122,12 @@ def city_permit(s, m):
     return False
 
 def city_apply(s, m):
+    if m and m[0] == "wall":
+        if not city_permit(s,m):
+            fail("invalid wall")
+        s["bank"][s["p"]][2] -= WALL_PRICE[2]
+        s["walls"][m[1]] = s["p"]
+        return
     if not m or m[0] != "improve" or not city_permit(s, m):
         fail("invalid improvement")
     p, j, target = s["p"], m[1], m[2]
