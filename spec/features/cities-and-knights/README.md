@@ -27,11 +27,11 @@ Reject spent slots first (spent), then enemy sites (own-site-required), then any
 
 #### REQ: guilds
 
-In an expansion match where players place their own buildings, load all city callbacks from the same Starlark module as `propose`. A replacement provider must supply every callback.
+The game session loader requires `propose` and every callback below in the same Starlark module, even for Standard or a fixed board. Only expansion matches with player placement use the city callbacks during play. In each signature, `s` is the game state.
 
-- Use `city_setup` to initialise the economy, `city_event` for the event die and `city_produce` for each producing tile.
-- Use `city_offers`, `city_permit` and `city_apply` to list, validate and buy improvements and walls. The metropolis upgrade also checks `city_permit`.
-- Use `city_reconcile` after a board change to remove unsupported walls and `city_limit` to calculate each player's safe hand size on a seven.
+- `city_setup(s)` initialises the economy. `city_event(s, red, event)` resolves the red and event dice. `city_produce(s, i)` pays the city bonus for the producing tile at zero-based index `i`.
+- `city_offers(s)` lists candidate improvements and walls. `city_permit(s, m)` returns a boolean for each candidate move `m`. It checks improvements, walls and metropolis upgrades and returns true for unrelated actions. `city_apply(s, m)` buys an approved improvement or wall.
+- `city_reconcile(s)` removes unsupported walls after ordinary board changes. `city_limit(s, p)` gives the safe hand size for seat `p` on a seven.
 
 The host chooses the preset and owns die rolls, turn progression and tile geometry. Keep the original CLI development experiment and fixed fixtures independent of the placed economy.
 
