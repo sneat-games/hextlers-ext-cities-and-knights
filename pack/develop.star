@@ -25,8 +25,8 @@ CITY_RULES = {
 }
 
 # Standard's six resource slots are wood, stone, brick, iron, grain, wool.
-# A -1 marks a second resource instead of paper (0), coin (1) or cloth (2).
-TERRAIN_GUILDS = {0: 0, 1: 1, 2: -1, 3: -1, 4: -1, 5: 2}
+# Guild -1 means no commodity. Only terrain -1 (desert) pays nothing.
+TERRAIN_GUILDS = {-1: -1, 0: 0, 1: 1, 2: -1, 3: -1, 4: -1, 5: 2}
 
 def city_setup(s):
     s["walls"] = [0]*len(s["sites"])
@@ -43,6 +43,8 @@ def city_setup(s):
 
 def city_produce(s, i):
     # Standard pays the first resource. Only pay the city's bonus here.
+    if s.get("terrain") and s["terrain"][i][0] == -1:
+        return
     guild = s["guilds"][i]
     for corner in s["tiles"][i]:
         owner, base, _ = s["sites"][corner]
