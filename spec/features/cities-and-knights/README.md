@@ -21,7 +21,7 @@ Players need a reason to build cities, a way to see what they earn and a predict
 
 #### REQ: develop
 
-The [Cities & Knights requirement](https://github.com/sneat-games/hextlers/blob/892badbc95e16f8582d4790f5406fe2fc4f7c954/docs/requirements.md) covers knight levels, settlements and cities for the attack fixture. Its develop command takes current piece, requested piece, site ownership and transaction slot. The current piece is vacant, 1, 2, 3, settlement, city or metropolis. The requested piece excludes vacant. A digit denotes knight level. A vacant site is already controlled or belongs to an enemy. This experiment assumes legal placement terrain, sufficient resources and the acting player's turn.
+The [Cities & Knights requirement](https://github.com/sneat-games/hextlers/blob/c6bfe56e67f39297e779113d5cc04ad7ec7aa2a0/docs/requirements.md) covers knight levels, settlements and cities for the attack fixture. Its develop command takes current piece, requested piece, site ownership and transaction slot. The current piece is vacant, 1, 2, 3, settlement, city or metropolis. The requested piece excludes vacant. A digit denotes knight level. A vacant site is already controlled or belongs to an enemy. This experiment assumes legal placement terrain, sufficient resources and the acting player's turn.
 
 Reject spent slots first (spent), then enemy sites (own-site-required), then any pair outside the following transitions (invalid-step). Permit precisely vacant → 1, 1 → 2, 2 → 3, settlement → city and city → metropolis. A success (developed) spends the slot and emits one piece.developed event containing before, after and owner. Count it under cities-and-knights.developments. A refusal leaves the slot unchanged and emits no event. A subsequent fixture can use the resulting piece and a fresh slot. This does not grant another turn.
 
@@ -84,13 +84,123 @@ Offer `["wall", vertex]` on a player's own city or metropolis. Require two brick
 
 The host asks `city_limit(s, seat)` for that seat’s safe hand size on seven. Start at seven cards and add two per wall. Reconcile after board changes. Keep the wall when promoting a city, and clear it immediately if the building falls, loses city status or changes hands. The owner can then build another wall.
 
+#### REQ: progress-decks
+
+In a deck-enabled match, build the three decks in manifest order, with consecutive copies of each card, then apply one independent permutation of the 18 indices per deck. Reject invalid setup before dealing. Science, Politics and Commerce correspond to event faces one, two and three. Visit living players clockwise from the roller. A positive matching level grants a draw when the red die is at most that level plus one, including on seven. An empty deck grants nothing. Resolve the event, any defence and progress choices before production and the seven workflow.
+
+Each remaining deck is an ordered queue of small integers. The integer is the zero-based type position within that discipline in the pinned catalog. Remove from the front and append returned cards at the back. The queue length supplies the remaining count. Retaining equal quantities of each type in a different order can change the next award. Private hands and public reveals use the stable card IDs.
+
+A draw adds the top card to its recipient's private hand, except point cards reveal immediately and score publicly. Only their holder can play or discard unrevealed cards. An eligible card may be used on the turn it arrived. Dialwright is the only pre-roll card. Every other unrevealed card is playable in the action phase, with no numerical play limit. Playing consumes the card even when a permitted effect produces no benefit. Played and discarded cards return to the bottom of their own decks. Point cards stay outside hand counts, discard and theft. A holder above four must discard immediately when it is someone else's turn. The active player can remain above four through the action phase and must discard to four before the next turn.
+
+The provider's `city_progress(s, op, arg)` hook handles initialization, legal choices, card effects, score contributions, price modifiers and mandatory private decisions. The host resolves the immutable provider at setup. A deck-enabled match always offers the same-duration pre-roll window. Public state includes hand counts, revealed point cards, played-card identity, merchant and robber locations and the pending decision phase and seat. Hands, deck order, remaining private options and random bounds are authority state. Only the authenticated decision maker sees the options. Inspection options carry the exact quantities of their permitted cards. An expiry selects index zero in the same authoritative menu. Where theft requires randomness, the authority supplies one uniform index per nonempty victim hand in clockwise order. It records that input for deterministic replay. The pack rejects invalid inputs and owns no random stream.
+
+An award counts once at removal from a deck and records its seat in order, even if it immediately reveals or must be discarded. A play counts once at removal from its holder's hand and records the played ID before resolving selections. A refusal, discard or follow-up choice adds no play. Public award facts omit hidden card identities.
+
+`progressPlayed` records the most recent accepted play within the current pre-roll window or current action phase. Clear it at the next turn's pre-roll window and on a roll. Count accepted progress-play commands and use their accepted IDs as event payloads, including consecutive plays of the same card.
+
+Pass the private mutable state to the hook and commit it only on success. Write operations below return that state after applying their changes. The caller uses the returned values of queries and can ignore write return values. An unknown operation fails.
+
+| Operation | Argument | Contract |
+| --- | --- | --- |
+| `catalog` | `None` | Query the ordered `[id, name, discipline, copies, timing]` rows. The state may be `None`. |
+| `init` | Three lists of deck indices | Initialize the deck state after normal placed board and city setup. Order is Science, Politics, Commerce. |
+| `begin` | `None` | Start the active seat's private pre-roll window with `["wait"]` at index zero. |
+| `dice` | `[white, red, event]` | Return the effective dice, applying the seat's Dialwright selection if present and preserving the independently supplied event face. |
+| `roll` | Effective `[white, red, event]` | Resolve the event before production. May set a dedicated `progressPhase`, `p` and private `menu` while awards or responses are pending. |
+| `seven` | `None` | After any seven production and ordinary discard, start the robber choice when enabled. |
+| `choices` | `None` | Return distinct `["progress-play", id]` moves for the ordinary action phase. |
+| `step` | `[move, samples]` | Validate and apply the selected menu move and any required theft sample indices. Use an empty sample list when no bounds are present. Restore the turn actor when pending progress decisions clear. |
+| `end` | `None` | Ask an over-cap holder to discard, or expire turn modifiers. The caller invokes this again after forced discards before rotating. |
+| `score` | `None` | Add public revealed, merchant and defence points to freshly rebuilt building scores. |
+| `finish` | Eliminated seat index | Recycle that seat's held cards and clear its merchant control. |
+| `rates` | Ordinary quote vector | Return a same-width vector with eligible merchant and fleet rates lowered. |
+| `price` | `[move, ordinaryPrice]` | Return the same-width price vector, including a clinic discount for a city upgrade. |
+| `applied` | Completed ordinary move | Consume applicable modifiers and update promotion and readiness records after a successful ordinary move. |
+| `block` | Tile index | Return whether the robber suppresses production on that tile. |
+
+Use the existing profile and its legacy Emergency Timber slot where no deck setup was supplied. The card declarations, played card and award facts describe the deck-enabled provider. Declared cards are distinguished by local ID in `progress-play` and manifest order is the replay-stable catalog order.
+
+#### REQ: scoped-card-effects
+
+Each declared card phase names its exact read needs in `CARD_REQUIREMENTS`. Menus and resolutions use the same `card_effect(card, phase, command, read)` as offline author fixtures. The command carries the effect's actor, the current decision seat, the authorized move and the target seats already resolved by the provider for that phase. A menu query has no selected move. The selected Cities provider resolves subjects from the live phase and the previously validated menu, including responder handoffs. The runtime checks the declared token and current audience before loading a fact. The standalone authority applies the same checks to the same effect code.
+
+`card_effect` returns a menu, a point reveal or an effect plan. Its plan contains bounded game operations, an optional pending decision and any sequential obligations. A play or reveal carries `[kind, cardID, metric, increment]` using `progress.played` or `progress.revealed`, the corresponding `progress.cards.played` or `progress.cards.revealed` metric, and an increment of one. A follow-up decision does not emit another card event. The provider validates and applies that result inside the original transaction. It retains the deck order and player state in the existing game record. It can accept a runtime runner as the fourth argument to `city_progress`. The runner receives the local card and phase, detached command, actor, responder, resolved targets and lazy two-argument fact source. Its read gate admits only the scoped data needed by the selected phase. The fact source is callable by the authority after authorization and never passed to `card_effect` directly.
+
+Tithe Audit asks for resources and commodities of the one selected opponent. Quiet Inquiry asks for that opponent's progress hand only. Their private choices are projected to the inspector. Blind requisitions obtain only the count of the chosen kind for each eligible opponent. A blind theft receives the card kind resolved from the authority's bounded sample and that opponent's ordinary hand. Its selection menu carries no rival card identity. Authorization and result disclosure are separate checks.
+
+#### REQ: science-cards
+
+| Card | Copies | Resolution |
+| --- | ---: | --- |
+| Dialwright | 2 | Before production dice are rolled, choose both faces. Keep the separately rolled event face. |
+| Hoistwright | 2 | Reduce the price of the next improvement this turn by one matching good, to a minimum of zero. |
+| Bastion Works | 1 | Place one legal wall on an owned city or metropolis without paying the brick cost. |
+| Contour Survey | 2 | Exchange two different numbers from 3, 4, 5, 9, 10 and 11. Move each number's probability dots with it. Resource, robber and Iron World's seven remain on their respective tiles. |
+| Catchment | 2 | Receive two grain per distinct field touching an owned building, limited by the grain available in supply. |
+| Ward Clinic | 2 | Limit the next legal city upgrade this turn to one grain and two stone while keeping its other costs, including Iron World's mandatory iron. Multiple clinics do not reduce that price. |
+| Quarry Charter | 2 | Receive two stone per distinct mountain touching an owned building, limited by the stone available in supply. |
+| Paver Crews | 2 | Place up to two legal connected roads for free. Recheck access and stock after each road. |
+| Forge Tutors | 2 | Promote up to two distinct eligible owned knights for free. Respect the per-turn restriction, rank stock and top-rank prerequisite. |
+| Public Archive | 1 | Reveal on draw for one point. |
+
+#### REQ: commerce-cards
+
+| Card | Copies | Resolution |
+| --- | ---: | --- |
+| Quayside Barter | 2 | Pick an ordinary resource to offer to a living opponent. Their private reply chooses a commodity, when available. Settle both transfers atomically. With no commodity, preserve both hands. An opponent receives at most one such offer per turn. |
+| Tithe Audit | 2 | Choose one higher-scoring opponent. Privately inspect the quantities of each resource and commodity they hold, then take two cards of those kinds if available. |
+| Market Steward | 6 | Place or move the merchant to productive land bordering an owned building. Control gives one point and a two-for-one rate on that tile's resource. Previous control and its point and rate end together. |
+| Convoy License | 2 | Select one resource or commodity for a two-for-one rate this turn. The rate applies repeatedly until the turn ends. |
+| Bulk Requisition | 4 | Choose a resource and take up to two of it from each living opponent. |
+| Guild Requisition | 2 | Choose a commodity and take one from each living opponent who has it. |
+
+#### REQ: politics-cards
+
+| Card | Copies | Resolution |
+| --- | ---: | --- |
+| Right of Way | 2 | Remove a road whose owner has no other road, building or knight at one of its endpoints. Other owners' pieces do not affect that test. Return it to its owner's stock. The active owner may immediately build one legal road at no cost. |
+| Mustering Call | 2 | Activate all the player's inactive knights without paying grain. |
+| Quiet Inquiry | 3 | Choose another living player, inspect their unrevealed progress hand and optionally take one card. Revealed points cannot be picked. |
+| Border Writ | 2 | Displace an opposing knight at the end of one of the player's roads without committing a knight. Its owner chooses an empty retreat site along their own roads. Leave it active if it retreats and remove it when it cannot. |
+| Seizure Order | 2 | Every living opponent at or above the player's score discards half their resources and commodities, rounded down, through their own choices. Skip opponents with a zero debt. |
+| Roving Levy | 2 | After the first attack, move the robber and take one random ordinary card from every eligible opposing owner bordering its new tile. Each owner contributes at most one card. |
+| Pledge Levy | 2 | Select a living opponent with a knight. They choose a knight to remove. The player may recruit into a legal vacancy at or below the removed rank, within stock, inheriting its readiness. This replacement can reach the top rank without the ordinary improvement prerequisite. |
+| Civic Charter | 1 | Reveal on draw for one point. |
+| Tribute Feast | 2 | Each higher-scoring opponent chooses two ordinary cards to transfer to the player, or the one card they hold. Skip empty hands. |
+
+Seizure and Tribute handoffs depend on the public combined hand total. Keep the matching opponent's card types and surrender options private to them.
+
+#### REQ: defence-progress
+
+The last three event faces each advance the attack track one step. The seventh advance resolves an attack and resets the track. The first attack introduces the robber on the desert. Each standing city or metropolis adds one threat. Ready knights contribute their rank, then become inactive after attack resolution. Activation costs one grain per knight outside Mustering Call. Promotion retains readiness, can occur once per knight per turn and requires unused stock at the higher rank. Ordinary top-rank promotion requires Politics level three.
+
+Equal or greater defence succeeds. If the unique leading contributor is positive, grant them one public defence point. If positive leaders tie, offer each one deck choice in clockwise order from the roller and apply the normal progress draw and cap rules. On defeat, each seat with the least defence among seats with vulnerable cities chooses one such city to downgrade, losing its wall. Metropolises are protected. A normal seven moves the robber after eligible ordinary discards once the first attack has happened. On an island without a desert, that enables the first move from off board. Choose one bordering opposing owner to steal from, if any. The chosen tile produces no resources or goods until the robber moves.
+
 ## Acceptance Criteria
+
+### AC: progress-decks
+
+Check valid and invalid permutations, all deck definitions and quantities, event die routing, clockwise draws, empty decks and recycling. Test retention and point reveal on the turn and between turns. Prove the inclusive threshold, card conservation through discard/play, revealed-point cap exclusion and no pre-roll access for other cards. Verify rejections for stale, unowned and wrong-phase choices. Test repeat plays, forced end discard and the immediate nonactive discard before production. Model and verify event, cap and timing with a semantic mutation probe.
+
+### AC: card-effects
+
+Exercise each card's effect in the interpreter, including impossible effects and the distinction between ordinary and progress cards. Cover duplicate card types and multiple players, cap and stock limits, forgotten expenses, blocked routes, selection boundaries, anti-stacking, hand privacy and unchanged unaffected players. Test decisions in clockwise order and exact replay of all supplied choices and random inputs.
+
+For every card, start a legal placed match, purchase the relevant improvement and earn that card by the authority's draw or reveal. Supply the observed pre-state, command and scoped data to an independent Lean model. Compare its legal choices in order, next decision seat, effects, events and metrics with the scoped Starlark responses. Verify the resulting authority state against the modeled changes and compare full-state checkpoints in the two runners during replay. Exercise full and empty Quayside replies, wrong-time or unowned play, unavailable choices and out-of-range theft. Reject deliberate wrong-responder and discarded-iron price changes.
+
+Complete actual placement on standard and Iron World geometry, swap distinct probability counts and verify the corresponding odds on every tile. Mutating the policy to preserve old odds must fail. Verify shared endpoints, a trapped knight without a retreat, a top-rank replacement with readiness intact and zero-debt skips. Compare eligible numbers, open endpoints and both debts with Lean.
+
+### AC: defence-progress
+
+From a legal three-seat Iron World start, recruit, promote and pay grain to ready two knights. Compare tied defence awards and clockwise decision seats. Confirm that the first arrival on a board without a desert enables the robber off board and that a subsequent seven moves it onto the island.
+
+Test each stage of the attack, several ranks and seats, equal defence, ties, higher threat, pre-attack robbery rejection and stopped production. Check that reward choices and final defence activation state are independent of input order. Reject a stolen card index outside its victim's ordinary hand.
 
 ### AC: development
 
 **Given** 7 current pieces, 6 targets, 2 ownership states and 2 slots, **when** all 168 are checked, **then** exactly five succeed. Prove eligibility, refusal safety and one-shot commitment in Lean. Check skipped levels, terminal pieces, enemy sites, repeat use and all five event payloads.
 
-See the [host composition contract](https://github.com/sneat-games/hextlers/blob/892badbc95e16f8582d4790f5406fe2fc4f7c954/spec/features/rule-composition/README.md).
+See the [host composition contract](https://github.com/sneat-games/hextlers/blob/c6bfe56e67f39297e779113d5cc04ad7ec7aa2a0/spec/features/rule-composition/README.md).
 
 ### AC: guilds
 
