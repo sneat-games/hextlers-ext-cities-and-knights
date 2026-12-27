@@ -47,13 +47,13 @@ func compareModel(t *testing.T, mode string, count int, test string) {
 
 // specscore:verifies feature/cities-and-knights#ac:guilds
 func TestCityTerrain(t *testing.T) {
-	compareModel(t, "terrain", 24, `
+	compareModel(t, "terrain", 28, `
 def compare():
     rows = []
-    for r in range(6):
+    for r in range(-1,6):
         for base in range(4):
             s = {"bank":[[], [0]*6, [0]*6], "sites":[[1,base,[]]],
-                 "tiles":[[0]], "terrain":[[r,9]]}
+                 "tiles":[[0]], "terrain":[[r,0 if r == -1 else 9]]}
             city_setup(s)
             city_produce(s,0)
             delta = s["bank"][1] + s["goods"][1]
@@ -69,15 +69,19 @@ func TestCityTerrainExamples(t *testing.T) {
 def check():
     # Commodity or a second resource for every producing corner, even off turn.
     for n in [2,3,4]:
-        s = {"p":1, "tiles":[[0,1,2,3,4,5]]*6,
+        s = {"p":1, "tiles":[[0,1,2,3,4,5]]*7,
              "sites":[[1,1,[]],[1,2,[]],[n,2,[]],[n,3,[]],[1,0,[[9,3]]],[0,0,[]]],
-             "terrain":[[5,8],[4,2],[0,5],[2,4],[1,6],[3,9]],
+             "terrain":[[5,8],[4,2],[0,5],[2,4],[1,6],[3,5],[-1,0]],
              "bank":[[]]+[[7]*6 for _ in range(n)]}
         city_setup(s)
-        if s["guilds"] != [2,-1,0,-1,1,-1]:
+        if s["guilds"] != [2,-1,0,-1,1,-1,-1]:
             fail("guilds must follow actual resource IDs")
         if s["goods"] != [[]]+[[0]*3]*n or s["bank"] != [[]]+[[7]*6]*n:
             fail("setup must not pay income")
+        # A direct call must also be harmless. Index -1 would otherwise credit wool.
+        city_produce(s,6)
+        if s["goods"] != [[]]+[[0]*3]*n or s["bank"] != [[]]+[[7]*6]*n:
+            fail("desert must not change any hand")
         for i in range(6):
             city_produce(s,i)
         if s["goods"] != [[],[1,1,1]]+[[0]*3]*(n-2)+[[2,2,2]]:
@@ -267,9 +271,10 @@ func TestCityProofs(t *testing.T) {
 		t.Fatal(err)
 	}
 	proof := exec.Command("lean", "-DwarningAsError=true", "--stdin")
-	proof.Stdin = bytes.NewReader(append(source, "\n#print axioms exactlyOneBonus\n#print axioms awardRequiresEmpty\n#print axioms quietFace\n#print axioms exactThreshold\n#print axioms protectedHand\n"...))
+	proof.Stdin = bytes.NewReader(append(source, "\n#print axioms exactlyOneBonus\n#print axioms desertPaysNothing\n#print axioms awardRequiresEmpty\n#print axioms quietFace\n#print axioms exactThreshold\n#print axioms protectedHand\n"...))
 	proofOutput, err := proof.CombinedOutput()
 	const expected = "'exactlyOneBonus' depends on axioms: [propext]\n" +
+		"'desertPaysNothing' depends on axioms: [propext]\n" +
 		"'awardRequiresEmpty' depends on axioms: [propext, Classical.choice, Quot.sound]\n" +
 		"'quietFace' depends on axioms: [propext, Quot.sound]\n" +
 		"'exactThreshold' depends on axioms: [propext, Classical.choice, Quot.sound]\n" +

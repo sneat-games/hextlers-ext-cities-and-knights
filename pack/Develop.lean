@@ -73,21 +73,34 @@ def income (base : Nat) : Nat := if base = 2 ∨ base = 3 then 1 else 0
 
 -- Slots 0–5 are wood, stone, brick, iron, grain and wool.
 -- Standard pays the first resource. This model describes the extra card.
-def terrainGuild (resource : Fin 6) : Option (Fin 3) :=
-  match resource.val with
-  | 0 => some 0 -- paper
-  | 1 => some 1 -- coin
-  | 5 => some 2 -- cloth
-  | _ => none
+inductive Terrain where
+  | desert
+  | productive (resource : Fin 6)
 
-def cityBonus (resource : Fin 6) (base : Fin 4) : List Nat :=
-  let slot := match terrainGuild resource with
-    | some commodity => 6 + commodity.val
-    | none => resource.val
-  (List.range 9).map fun i => if i = slot then income base.val else 0
+def terrainGuild : Terrain → Option (Fin 3)
+  | .desert => none
+  | .productive resource =>
+    match resource.val with
+    | 0 => some 0 -- paper
+    | 1 => some 1 -- coin
+    | 5 => some 2 -- cloth
+    | _ => none
+
+def cityBonus (terrain : Terrain) (base : Fin 4) : List Nat :=
+  match terrain with
+  | .desert => List.replicate 9 0
+  | .productive resource =>
+    let slot := match terrainGuild terrain with
+      | some commodity => 6 + commodity.val
+      | none => resource.val
+    (List.range 9).map fun i => if i = slot then income base.val else 0
+
+theorem desertPaysNothing (base : Fin 4) :
+    terrainGuild .desert = none ∧ cityBonus .desert base = List.replicate 9 0 :=
+  ⟨rfl, rfl⟩
 
 theorem exactlyOneBonus : ∀ r : Fin 6, ∀ b : Fin 4,
-    (cityBonus r b).sum = (if b.val ≥ 2 then 1 else 0) := by decide
+    (cityBonus (.productive r) b).sum = (if b.val ≥ 2 then 1 else 0) := by decide
 
 -- specscore:formalizes feature/cities-and-knights#req:improvements
 def reward (track : Nat) : Nat × Nat :=
@@ -158,10 +171,13 @@ def showEvents : IO Unit := do
               IO.println s!"{red} {event} {track} {level} {score} {held} {awards} {after}"
 
 def showTerrain : IO Unit := do
-  for r in List.finRange 6 do
+  for tile in Terrain.desert :: (List.finRange 6).map Terrain.productive do
+    let key := match tile with
+      | .desert => "-1"
+      | .productive r => toString r.val
+    let tag := (terrainGuild tile).elim "-1" fun j => toString j.val
     for b in List.finRange 4 do
-      let tag := (terrainGuild r).elim "-1" fun j => toString j.val
-      IO.println s!"{r.val} {b.val} {tag} {cityBonus r b}"
+      IO.println s!"{key} {b.val} {tag} {cityBonus tile b}"
 
 def showCity : IO Unit := do
   for i in [:19] do

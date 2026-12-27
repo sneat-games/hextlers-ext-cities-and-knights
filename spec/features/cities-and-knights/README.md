@@ -31,10 +31,13 @@ For player-placed expansion matches, resolve the six city hooks from the same de
 
 Each of two to four players starts with zero paper, coin and cloth and three zero improvement levels. This pack pays no bonus during placement. Standard handles the starting resources and calls `city_produce` once for each producing tile during play.
 
-On a board with six resource slots and terrain data, read the resource ID from the first field of each terrain row after applying terrain changes. Standard pays one matching resource per adjacent settlement, city or metropolis. For each adjacent city or metropolis the expansion pays its owner exactly one additional card, even on another player's turn. Knights and settlements earn no bonus. Two cities on the same tile earn two bonuses, including when both belong to the same seat.
+On a board with six resource slots and terrain data, read the terrain ID from the first field of each row after applying terrain changes. The unnumbered desert `[-1, 0]` has no guild and produces nothing. Even a direct call to `city_produce` on desert must leave every hand unchanged. Iron World replaces the desert with an iron mountain `[3, 5]` that produces normally.
+
+On productive terrain, Standard pays one matching resource per adjacent settlement, city or metropolis. For each adjacent city or metropolis the expansion pays its owner exactly one additional card, even on another player's turn. Knights and settlements earn no bonus. Two cities on the same tile earn two bonuses, including when both belong to the same seat.
 
 | Terrain and resource ID | Guild ID | Total city or metropolis income |
 | --- | --- | --- |
+| Desert (−1) | −1 | No resources or commodities |
 | Wood (0) | 0 | One wood and one paper |
 | Stone (1) | 1 | One stone and one coin |
 | Brick (2) | −1 | Two brick |
@@ -80,7 +83,7 @@ See the [host composition contract](https://github.com/sneat-games/hextlers/blob
 
 ### AC: guilds
 
-**Given** six terrain resources and four base levels, **when** a tile produces, **then** all 24 guild IDs and changes across six resources and three commodities agree with Lean. Prove that the bonus totals one card for a city or metropolis and zero otherwise. Verify mixed owners, repeated ownership, knights and metropolises at two, three and four seats. Setup pays no bonus. Check all 76 legacy income cases across 19 tiles and four base levels, including separate examples of a four-slot board with terrain and a six-slot fixture without terrain.
+**Given** the desert and six productive terrain types at four base levels, **when** the production hook runs, **then** all 28 guild IDs and changes across six resources and three commodities agree with Lean. Prove that the desert has no guild and pays nothing at any level. Prove that a productive tile grants one bonus card for a city or metropolis and zero otherwise. Check that direct desert production preserves every hand while brick, iron and grain still yield their second resource. Verify mixed owners, repeated ownership, knights and metropolises at two, three and four seats. Setup pays no bonus. Check all 76 legacy income cases across 19 tiles and four base levels, including separate examples of a four-slot board with terrain and a six-slot fixture without terrain.
 
 ### AC: improvements
 
