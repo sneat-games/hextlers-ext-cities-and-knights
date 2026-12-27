@@ -4,7 +4,7 @@ The source repository for the `cities-and-knights` extension to [Hextlers](https
 
 Place a level-one knight on a vacant site you control, promote it one step at a time or improve a settlement to a city and then a metropolis. A development emits a single event. This pack also supplies the knight and habitation capabilities for [Conquestor](https://github.com/sneat-games/hextlers-ext-conquestor).
 
-Cities & Knights revision 6 recognises the centre desert. It has no guild and pays no resource or commodity. With Iron World, the iron mountain in its place still yields two iron per adjacent city or metropolis when it produces.
+Cities & Knights revision 6 recognises the desert wherever it lands. It has no guild and pays no resource or commodity. With Iron World and Standard pack revision 13, each adjacent city or metropolis collects two iron on a seven before anyone checks hand limits. Standard pays the first iron, then this pack adds the second.
 
 Cities & Knights revision 5 adds [city walls](spec/features/cities-and-knights/README.md#req-walls). Spend two bricks on a city or metropolis to protect two more cards when a seven is rolled. One wall fits each city and each player may have three. Losing the city removes the wall. The companion tests compare 128 wall cases against Lean.
 

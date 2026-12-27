@@ -42,7 +42,7 @@ The host chooses the preset and owns die rolls, turn progression and tile geomet
 
 Each of two to four players starts with zero paper, coin and cloth and three zero improvement levels. This pack pays no bonus during placement. Standard handles the starting resources and calls `city_produce` once for each producing tile during play.
 
-On a board with six resource slots and terrain data, read the terrain ID from the first field of each row after applying terrain changes. The unnumbered desert `[-1, 0]` has no guild and produces nothing. Even a direct call to `city_produce` on desert must leave every hand unchanged. Iron World replaces the desert with an iron mountain `[3, 5]` that produces normally.
+On a board with six resource slots and terrain data, read the terrain ID from the first field of each row after applying terrain changes. The unnumbered desert `[-1, 0]` has no guild and produces nothing. Even a direct call to `city_produce` on desert must leave every hand unchanged. With Iron World and Standard pack revision 13, the selected location is an iron mountain `[3, 7]`. On seven, Standard calls the production hook for the mountain before calculating any discard. The expansion pays one additional iron per adjacent city or metropolis, without awarding a commodity. Only the terrain ID determines the bonus. Older profiles retain their original production number.
 
 On productive terrain, Standard pays one matching resource per adjacent settlement, city or metropolis. For each adjacent city or metropolis the expansion pays its owner exactly one additional card, even on another player's turn. Knights and settlements earn no bonus. Two cities on the same tile earn two bonuses, including when both belong to the same seat.
 
