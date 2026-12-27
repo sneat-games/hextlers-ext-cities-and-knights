@@ -202,7 +202,64 @@ board()
 `)
 }
 
+// specscore:verifies feature/cities-and-knights#ac:walls
+func TestWalls(t *testing.T) {
+	compareModel(t, "walls", 128, `
+def example(own,base,count,bricks):
+    p = 2
+    s = {"p":p, "cost":{}, "tiles":[], "bank":[[],[5]*6,[4,3,bricks,1,1,1]],
+         "sites":[[p if own else 1,base,[]]]+[[p,2,[]]]*count+[[1,2,[]]]}
+    city_setup(s)
+    if any(s["walls"]) or s["cost"]["wall"] != [0,0,2,0,0,0]:
+        fail("wall setup")
+    s["walls"] = [0]+[p]*count+[1]
+    move = ["wall",0]
+    ok = city_permit(s,move)
+    if ok != (move in city_offers(s)):
+        fail("permission disagreement")
+    for bad in [["wall"],["wall",True],["wall",-1],["wall",0,1],["wall",count+2]]:
+        if city_permit(s,bad):
+            fail("malformed wall")
+    if ok:
+        city_apply(s,move)
+        if s["walls"][0] != p or city_permit(s,move) or move in city_offers(s):
+            fail("wall missing or repeated")
+    if s["bank"] != [[],[5]*6,[4,3,bricks-(2 if ok else 0),1,1,1]]:
+        fail("unexpected debit")
+    limit = city_limit(s,p)
+    s["walls"][0] = p
+    city_reconcile(s)
+    if city_limit(s,1) != 9 or s["walls"][1:] != [p]*count+[1]:
+        fail("other walls changed")
+    kept = s["walls"][0] == p
+    if city_limit(s,p) != 7 + 2*(count+int(kept)):
+        fail("stale protection")
+    return " ".join([str(x).lower() for x in [own,base,count,bricks,ok,s["bank"][p][2],limit,kept]])
+
+rows = [example(own,b,n,k) for own in [False,True] for b in range(4) for n in range(4) for k in range(4)]
+`)
+}
+
+// specscore:verifies feature/cities-and-knights#ac:walls
+func TestWallRefusals(t *testing.T) {
+	pack, err := starlark.ExecFileOptions(&syntax.FileOptions{}, &starlark.Thread{}, "packs/cities-and-knights/develop.star", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []string{"s['bank'][1][2]=1", "s['walls'][0]=1", "s['walls']=[0,1,1,1]"} {
+		source := `s={"p":1, "tiles":[], "bank":[[],[3]*6], "sites":[[1,2,[]]]*4}
+city_setup(s)
+` + invalid + `
+city_apply(s,["wall",0])`
+		_, err := starlark.ExecFileOptions(&syntax.FileOptions{}, &starlark.Thread{}, "invalid.star", source, pack)
+		if err == nil || !strings.Contains(err.Error(), "invalid wall") {
+			t.Fatalf("expected rejection for %s, got %v", invalid, err)
+		}
+	}
+}
+
 // specscore:verifies feature/cities-and-knights#ac:guilds
+// specscore:verifies feature/cities-and-knights#ac:walls
 // specscore:verifies feature/cities-and-knights#ac:events
 func TestCityProofs(t *testing.T) {
 	source, err := os.ReadFile("packs/cities-and-knights/Develop.lean")
@@ -210,12 +267,13 @@ func TestCityProofs(t *testing.T) {
 		t.Fatal(err)
 	}
 	proof := exec.Command("lean", "-DwarningAsError=true", "--stdin")
-	proof.Stdin = bytes.NewReader(append(source, "\n#print axioms exactlyOneBonus\n#print axioms awardRequiresEmpty\n#print axioms quietFace\n#print axioms exactThreshold\n"...))
+	proof.Stdin = bytes.NewReader(append(source, "\n#print axioms exactlyOneBonus\n#print axioms awardRequiresEmpty\n#print axioms quietFace\n#print axioms exactThreshold\n#print axioms protectedHand\n"...))
 	proofOutput, err := proof.CombinedOutput()
 	const expected = "'exactlyOneBonus' depends on axioms: [propext]\n" +
 		"'awardRequiresEmpty' depends on axioms: [propext, Classical.choice, Quot.sound]\n" +
 		"'quietFace' depends on axioms: [propext, Quot.sound]\n" +
-		"'exactThreshold' depends on axioms: [propext, Classical.choice, Quot.sound]\n"
+		"'exactThreshold' depends on axioms: [propext, Classical.choice, Quot.sound]\n" +
+		"'protectedHand' depends on axioms: [propext, Classical.choice, Quot.sound]\n"
 	if err != nil || !strings.HasSuffix(string(proofOutput), expected) {
 		t.Fatalf("unexpected proof audit: %v\n%s", err, proofOutput)
 	}
