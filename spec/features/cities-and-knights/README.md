@@ -27,11 +27,11 @@ Reject spent slots first (spent), then enemy sites (own-site-required), then any
 
 #### REQ: guilds
 
-The game session loader requires `propose(before, after, owner)` and every callback below in the same Starlark module, even for Standard or a fixed board. The caller handles the transaction slot. The proposal returns `developed`, `own-site-required` or `invalid-step`.
+The game session loader requires `propose(before, after, owner)` and every callback below in the same Starlark module, even for Standard or a fixed board. The caller handles the transaction slot. The proposal takes three strings, requires `"own"` for ownership and returns `developed`, `own-site-required` or `invalid-step`.
 
-Only expansion matches with player placement use the city callbacks during play. In each signature, `s` is the game state. Seats start at 1. Offers and purchases use the active seat `s["p"]`. Setup, event resolution, production, purchase and reconciliation update the state in place. The host ignores their return values.
+Only expansion matches with player placement use the city callbacks during play. In each signature, `s` is the game state. Seats start at 1. Offers, permission checks and purchases use the active seat `s["p"]`. Event awards begin there too. Setup, event resolution, production, purchase and reconciliation update the state in place. The host ignores their return values.
 
-- `city_setup(s)` sets up `cityRules`, `walls`, `guilds`, `goods` and `levels`. Row zero in both `goods` and `levels` is an empty list.
+- `city_setup(s)` sets up `cityRules`, one wall entry per site in `walls`, one guild per tile in `guilds` and three integers per seat in each of `goods` and `levels`. Row zero in both seat tables is an empty list. When the game has a cost table, setup also records the two-brick price in `s["cost"]["wall"]` as `[0, 0, 2, 0, 0, 0]`.
 - `city_event(s, red, event)` resolves the red and event dice. `city_produce(s, i)` pays the city bonus for the producing tile at zero-based index `i`.
 - `city_offers(s)` lists candidate improvements and walls. `city_permit(s, m)` returns a boolean for each candidate move `m`. It checks improvements, walls and metropolis upgrades and returns true for unrelated actions. `city_apply(s, m)` buys an approved improvement or wall.
 - `city_reconcile(s)` removes unsupported walls after ordinary board changes. `city_limit(s, p)` gives the safe hand size for seat `p` on a seven.
