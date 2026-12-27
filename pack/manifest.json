@@ -1,6 +1,6 @@
 {
   "id": "cities-and-knights",
-  "revision": 5,
+  "revision": 6,
   "provides": ["military.knight-levels@1", "structures.settlements@1", "structures.cities@1"],
   "rule": "cities-and-knights#req:develop",
   "action": {

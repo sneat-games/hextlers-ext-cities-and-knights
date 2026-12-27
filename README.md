@@ -4,6 +4,8 @@ The source repository for the `cities-and-knights` extension to [Hextlers](https
 
 Place a level-one knight on a vacant site you control, promote it one step at a time or improve a settlement to a city and then a metropolis. A development emits a single event. This pack also supplies the knight and habitation capabilities for [Conquestor](https://github.com/sneat-games/hextlers-ext-conquestor).
 
+Cities & Knights revision 6 recognises the centre desert. It has no guild and pays no resource or commodity. With Iron World, the iron mountain in its place still yields two iron per adjacent city or metropolis when it produces.
+
 Cities & Knights revision 5 adds [city walls](spec/features/cities-and-knights/README.md#req-walls). Spend two bricks on a city or metropolis to protect two more cards when a seven is rolled. One wall fits each city and each player may have three. Losing the city removes the wall. The companion tests compare 128 wall cases against Lean.
 
 Cities & Knights revision 4 ties production to terrain in new games. When a city or metropolis earns wood, stone or wool, it also earns paper, coin or cloth respectively. Brick, grain and Iron World's iron each yield two of the resource. Buy a Science level with paper, Politics with coin or Trade with cloth. Each new level costs its number in matching goods and grants ordinary supplies. Reach level two on any track to unlock the metropolis upgrade. Check the [guild and improvement rules](spec/features/cities-and-knights/README.md#req-guilds) for the full cost and reward table.
@@ -30,7 +32,7 @@ python3 scripts/check.py /path/to/hextlers
 
 The check exports the exact host commit into a temporary directory, substitutes this pack, builds the real hextler CLI and verifies the selected fingerprint against the files here. The host and Starlark together must agree with Lean on all 168 development fixtures with five successes. Only 84 ready slots invoke Starlark. The bundled CLI runs from a temporary host root. Use the Python command above in this repository. A second build deliberately changes the policy and must fail at the expected input. The [companion tests](scripts/city_test.go) also run in the pinned module. They compare 2,056 guild, improvement and metropolis results with Lean, verify examples for two to four seats and reject a changed unlock threshold. The pinned host predates the board hooks. Production integration and replay are tested separately in the game repository. The model's proofs do not cover the runtime. Never run untrusted models on a machine with credentials.
 
-For terrain production the check adds 24 comparisons of guilds and complete hand changes, audits the Lean proof of the bonus count and tests legacy boards. For events, the same check compares 2,592 recipient lists and resulting hands, audits three Lean proofs, checks invalid dice and tests clockwise order for every active seat at two to four players. The game host owns the random draws and the pre-roll decision.
+For terrain production the check adds 28 comparisons of guilds and complete hand changes, audits the Lean proofs for desert and productive terrain and tests legacy boards. For events, the same check compares 2,592 recipient lists and resulting hands, audits three Lean proofs, checks invalid dice and tests clockwise order for every active seat at two to four players. The game host owns the random draws and the pre-roll decision.
 
 ## Contributing
 
