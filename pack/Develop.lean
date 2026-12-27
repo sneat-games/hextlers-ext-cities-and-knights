@@ -1,3 +1,5 @@
+import Lean
+
 -- specscore:formalizes feature/cities-and-knights#req:develop
 -- A site is either vacant or occupied. A development must name a real piece.
 inductive Piece where
@@ -227,7 +229,580 @@ def showWalls : IO Unit := do
           -- If one additional wall had been present, would it survive?
           IO.println s!"{prefixRow} {standing own base}"
 
+-- specscore:formalizes feature/cities-and-knights#req:progress-decks
+namespace Progress
+
+inductive Timing where | beforeRoll | action | onDraw
+  deriving DecidableEq, Repr
+
+inductive Discipline where | science | politics | commerce
+  deriving DecidableEq, Repr
+
+structure Card where
+  id : String
+  name : String
+  deck : Discipline
+  copies : Nat
+  timing : Timing
+
+open Discipline Timing
+
+def catalog : List Card := [
+  ⟨"dialwright", "Dialwright", science, 2, beforeRoll⟩,
+  ⟨"hoistwright", "Hoistwright", science, 2, action⟩,
+  ⟨"bastion-works", "Bastion Works", science, 1, action⟩,
+  ⟨"contour-survey", "Contour Survey", science, 2, action⟩,
+  ⟨"catchment", "Catchment", science, 2, action⟩,
+  ⟨"ward-clinic", "Ward Clinic", science, 2, action⟩,
+  ⟨"quarry-charter", "Quarry Charter", science, 2, action⟩,
+  ⟨"paver-crews", "Paver Crews", science, 2, action⟩,
+  ⟨"forge-tutors", "Forge Tutors", science, 2, action⟩,
+  ⟨"public-archive", "Public Archive", science, 1, onDraw⟩,
+  ⟨"right-of-way", "Right of Way", politics, 2, action⟩,
+  ⟨"mustering-call", "Mustering Call", politics, 2, action⟩,
+  ⟨"quiet-inquiry", "Quiet Inquiry", politics, 3, action⟩,
+  ⟨"border-writ", "Border Writ", politics, 2, action⟩,
+  ⟨"seizure-order", "Seizure Order", politics, 2, action⟩,
+  ⟨"roving-levy", "Roving Levy", politics, 2, action⟩,
+  ⟨"pledge-levy", "Pledge Levy", politics, 2, action⟩,
+  ⟨"civic-charter", "Civic Charter", politics, 1, onDraw⟩,
+  ⟨"tribute-feast", "Tribute Feast", politics, 2, action⟩,
+  ⟨"quayside-barter", "Quayside Barter", commerce, 2, action⟩,
+  ⟨"tithe-audit", "Tithe Audit", commerce, 2, action⟩,
+  ⟨"market-steward", "Market Steward", commerce, 6, action⟩,
+  ⟨"convoy-license", "Convoy License", commerce, 2, action⟩,
+  ⟨"bulk-requisition", "Bulk Requisition", commerce, 4, action⟩,
+  ⟨"guild-requisition", "Guild Requisition", commerce, 2, action⟩]
+
+def deck (d : Discipline) : List String :=
+  catalog.flatMap fun c => if c.deck = d then List.replicate c.copies c.id else []
+
+theorem deckLengths : [science, politics, commerce].map (fun d => (deck d).length) = [18,18,18] := by
+  decide
+
+theorem uniqueCardIDs : (catalog.map Card.id).Nodup := by
+  decide
+
+def eligible (score level red : Nat) : Bool :=
+  decide (score > 0 ∧ level > 0 ∧ level ≤ 5 ∧ red > 0 ∧ red ≤ level + 1)
+
+theorem inclusive (level : Nat) (h : 0 < level ∧ level ≤ 5) : eligible 1 level (level + 1) := by
+  simp [eligible]
+  omega
+
+def playable (owned ranBefore rolled : Bool) (t : Timing) : Bool :=
+  owned && match t with
+  | .beforeRoll => ranBefore
+  | .action => !ranBefore && rolled
+  | .onDraw => false
+
+theorem onlyDialwrightBefore :
+    (catalog.filter (fun c => playable true true false c.timing)).map Card.id = ["dialwright"] := by
+  decide
+
+def draw (held points : Nat) (top : Option Timing) : Nat × Nat :=
+  match top with
+  | none => (held, points)
+  | some .onDraw => (held, points + 1)
+  | some _ => (held + 1, points)
+
+theorem revealedExempt (held points : Nat) : (draw held points (some .onDraw)).1 = held := rfl
+
+def excess (held : Nat) := held - 4
+
+def recycle (earlier : List String) (card : String) (suffix pile : List String) : List String × List String :=
+  (earlier ++ suffix, pile ++ [card])
+
+theorem recycleConserves (earlier : List String) (card : String) (suffix pile : List String) :
+    (recycle earlier card suffix pile).1.length + (recycle earlier card suffix pile).2.length =
+    (earlier ++ card :: suffix).length + pile.length := by
+  simp [recycle]
+  omega
+
+-- specscore:formalizes feature/cities-and-knights#req:science-cards
+def selectDice (selected : Option (Nat × Nat)) (white red event : Nat) : List Nat :=
+  let (w,r) := selected.getD (white,red)
+  [w,r,event]
+
+theorem preservesEvent (selected : Option (Nat × Nat)) (white red event : Nat) :
+    (selectDice selected white red event)[2]? = some event := by
+  rfl
+
+def cranePrice (base : Nat) (used : Bool) : Nat := base - (if used then 1 else 0)
+
+def clinicPrice (base : List Nat) (used : Bool) : List Nat :=
+  if used then base.zipIdx.map (fun (n, i) => if i = 1 then min n 2 else if i = 4 then min n 1 else n)
+  else base
+
+theorem clinicPreservesIron : ∀ iron : Nat,
+    (clinicPrice [0,3,0,iron,2,0] true)[3]? = some iron := by
+  intro iron
+  rfl
+
+def eligibleNumbers (kind pip : Nat) : Bool := kind < 6 && [3,4,5,9,10,11].contains pip
+
+theorem ironSevenProtected : eligibleNumbers 3 7 = false := rfl
+
+def harvest (neighbours heldInPlay : Nat) : Nat := min (neighbours * 2) (19 - heldInPlay)
+
+theorem supplyBound (neighbours heldInPlay : Nat) : harvest neighbours heldInPlay ≤ 19-heldInPlay := by
+  exact Nat.min_le_right ..
+
+def freeWall (own : Bool) (base walls : Nat) : Bool := own && (base == 2 || base == 3) && walls < 3
+
+def legalRoad (openEdge ownA ownB available : Bool) : Bool := openEdge && available && (ownA || ownB)
+
+def promotion (rank stock politics : Nat) (promoted : Bool) : Bool :=
+  !promoted && rank < 3 && stock < 2 && (rank < 2 || politics ≥ 3)
+
+theorem oncePerTurn (rank stock politics : Nat) : promotion rank stock politics true = false := by
+  simp [promotion]
+
+-- specscore:formalizes feature/cities-and-knights#req:commerce-cards
+def higher (score target : Nat) : Bool := target > score
+
+def levy (limit held : Nat) : Nat := min limit held
+
+theorem levyConserves (limit held : Nat) : held - levy limit held + levy limit held = held := by
+  exact Nat.sub_add_cancel (Nat.min_le_right ..)
+
+def marketRate (rate : Nat) (eligible : Bool) := if eligible then min rate 2 else rate
+
+def merchantPoints (seat holder : Nat) := if seat = holder then 1 else 0
+
+-- specscore:formalizes feature/cities-and-knights#req:politics-cards
+def openEndpoint (degree : Nat) (occupied : Bool) := !occupied && degree == 1
+
+def readyAfterMuster (own ready : Bool) := own || ready
+
+def privateInquiry (point : Bool) := !point
+
+def retreatPossible (sameNetwork vacant : Bool) := sameNetwork && vacant
+
+def seizure (score target held : Nat) : Nat := if target ≥ score then held / 2 else 0
+
+def tribute (score target held : Nat) : Nat := if target > score then min 2 held else 0
+
+def replacement (rank removed stock : Nat) : Bool := rank > 0 && rank ≤ removed && stock < 2
+
+def selectOrdinary (counts : List Nat) (sample : Nat) : Option Nat :=
+  match counts with
+  | [] => none
+  | qty :: rest => if sample < qty then some 0 else (selectOrdinary rest (sample - qty)).map Nat.succ
+
+theorem outOfRange (counts : List Nat) (sample : Nat) (h : counts.sum ≤ sample) :
+    selectOrdinary counts sample = none := by
+  induction counts generalizing sample with
+  | nil => rfl
+  | cons qty rest ih =>
+    simp only [List.sum_cons] at h
+    have hb : ¬sample < qty := by omega
+    have hr : rest.sum ≤ sample - qty := by omega
+    simp [selectOrdinary, hb, ih _ hr]
+
+-- specscore:formalizes feature/cities-and-knights#req:defence-progress
+def defenders (strengths : List Nat) (threat : Nat) : List Nat :=
+  if strengths.sum < threat then []
+  else strengths.zipIdx.filterMap (fun (strength, i) =>
+    if strength > 0 ∧ strength = strengths.foldl max 0 then some (i+1) else none)
+
+def defencePoint (leaders : List Nat) : Nat :=
+  match leaders with
+  | [seat] => seat
+  | _ => 0
+
+theorem tieGivesNoPoint (a b : Nat) (rest : List Nat) : defencePoint (a :: b :: rest) = 0 := rfl
+
+def timingName : Timing → String
+  | .beforeRoll => "before-roll" | .action => "action" | .onDraw => "on-draw"
+
+def disciplineName : Discipline → String
+  | .science => "science" | .politics => "politics" | .commerce => "commerce"
+
+def showCatalog : IO Unit := do
+  for c in catalog do
+    IO.println (String.intercalate "|" [c.id, c.name, disciplineName c.deck, toString c.copies, timingName c.timing])
+
+-- specscore:formalizes feature/cities-and-knights#req:scoped-card-effects
+def event (c : Card) : List String :=
+  let suffix := if c.timing = .onDraw then "revealed" else "played"
+  ["progress." ++ suffix, c.id, "progress.cards." ++ suffix, "1"]
+
+theorem eventCountsOnce (c : Card) : (event c)[3]? = some "1" := by
+  rfl
+
+def showCardEvents : IO Unit := do
+  for c in catalog do
+    IO.println (String.intercalate "|" (event c))
+
+def showConformance : IO Unit := do
+  for red in [1:7] do
+    for level in [:6] do
+      for score in [:2] do
+        IO.println s!"eligible {red} {level} {score} {eligible score level red}"
+  for held in [:8] do
+    for c in [none, some beforeRoll, some action, some onDraw] do
+      let (hand, points) := draw held 2 c
+      IO.println s!"draw {held} {c.map timingName |>.getD "empty"} {hand} {points} {excess hand}"
+  for neighbours in [:5] do
+    for stock in [15:21] do
+      IO.println s!"supply {neighbours} {stock} {harvest neighbours stock}"
+  for rank in [1:4] do
+    for stock in [:3] do
+      for politics in [:5] do
+        for promoted in [false,true] do
+          IO.println s!"promotion {rank} {stock} {politics} {promoted} {promotion rank stock politics promoted}"
+  for a in [:4] do
+    for b in [:3] do
+      for c in [:3] do
+        for sample in [:a+b+c+1] do
+          let selected := (selectOrdinary [a,b,c] sample).getD 9
+          IO.println s!"sample {a} {b} {c} {sample} {selected}"
+  for a in [:4] do
+    for b in [:4] do
+      for threat in [:6] do
+        let leaders := defenders [a,b] threat
+        IO.println s!"defence {a} {b} {threat} {leaders} {defencePoint leaders}"
+  for kind in [:7] do
+    for pip in [:13] do
+      IO.println s!"number {kind} {pip} {eligibleNumbers kind pip}"
+  for degree in [:4] do
+    for occupied in [false,true] do
+      IO.println s!"endpoint {degree} {occupied} {openEndpoint degree occupied}"
+  for score in [1:4] do
+    for target in [1:4] do
+      for held in [:7] do
+        IO.println s!"debt {score} {target} {held} {seizure score target held} {tribute score target held}"
+
+end Progress
+
+-- specscore:formalizes feature/cities-and-knights#req:scoped-card-effects
+namespace CardTrace
+open Lean
+
+private def arr (xs : List Json) : Json := Json.arr xs.toArray
+private def xs (x : Json) : List Json := x.getArr?.toOption.getD #[] |>.toList
+private def field (x : Json) (key : String) : Json := x.getObjValD key
+private def idx (x : Json) (i : Nat) : Json := (x.getArrVal? i).toOption.getD .null
+private def nat (x : Json) : Nat := x.getNat?.toOption.getD 0
+private def num (x : Json) : Int := x.getInt?.toOption.getD (-1)
+private def str (x : Json) : String := x.getStr?.toOption.getD ""
+private def ns (x : Json) : List Nat := (xs x).map nat
+private def obj := Json.mkObj
+private def add (x : Json) (key : String) (value : Json) : Json :=
+  obj ((key, value) :: ((x.getObj?.toOption.map (·.toList)).getD []))
+
+-- The fixture contains detached values that actually passed the SDK read gate.
+private def evidence (c : Json) (need : String) (seat : Nat := 0) : Json :=
+  match (xs (field c "values")).find? (fun row => str (field row "need") == need && nat (field row "seat") == seat) with
+  | some row => field row "value"
+  | none => .null
+
+private def cityFact (c : Json) (name : String) := evidence c ("public:cities-and-knights." ++ name)
+private def choice (c : Json) := evidence c "server:progress-choice"
+private def turnFact (c : Json) := evidence c "server:progress-turn"
+private def persona (c : Json) (name : String) := nat (field (field c "command") name)
+private def roleList (c : Json) := ns (field c "targets")
+private def scores (c : Json) := evidence c "public:scores"
+private def neighbors (c : Json) (p : Nat) : List Nat :=
+  let count := (xs (scores c)).length - 1
+  ((List.range count).drop 1).map (fun n => (p-1+n) % count + 1) |>.filter (fun i => nat (idx (scores c) i) > 0)
+
+private def siteOwner (s : Json) := nat (idx s 0)
+private def building (s : Json) := nat (idx s 1)
+private def army (s : Json) := xs (idx s 2)
+private def sites (c : Json) := evidence c "public:sites"
+private def roads (c : Json) := xs (evidence c "public:roads")
+private def ownAt (c : Json) (p v : Nat) := siteOwner (idx (sites c) v) == p
+private def units (c : Json) (p : Nat) : List (Nat × Nat × Nat) :=
+  (xs (sites c)).zipIdx.flatMap fun (s,v) =>
+    if siteOwner s = p then (army s).map (fun u => (v, nat (idx u 0), nat (idx u 1))) else []
+private def vertices (c : Json) := List.range (xs (sites c)).length
+private def place (c : Json) (p tile : Nat) : Bool :=
+  (ns (idx (cityFact c "corners") tile)).any (fun v => ownAt c p v && building (idx (sites c) v) > 0)
+private def ends (r : Json) := [nat (idx r 0), nat (idx r 1)]
+private def links (c : Json) (p : Nat) := (roads c).filter (fun r => nat (idx r 2) == p)
+private def near (c : Json) (p v : Nat) := (links c p).any (fun r => (ends r).contains v)
+private def reachable (c : Json) (p start : Nat) : List Nat :=
+  let advance := fun visited => (vertices c).filter fun v =>
+    visited.contains v || ((siteOwner (idx (sites c) v) == 0 || ownAt c p v) &&
+      (links c p).any (fun r => (ends r).contains v && (ends r).any visited.contains))
+  (List.range (vertices c).length).foldl (fun visited _ => advance visited) [start]
+
+private def move (name : String) (data : List Json := []) := arr (("progress-" ++ name : String) :: data)
+private def pass := move "pass"
+private def options (choices : List Json) := obj [("menu", arr choices)]
+private def choiceOrPass (choices : List Json) := if choices.isEmpty then [pass] else choices
+private def optional (choices : List Json) := options (pass :: choices)
+private def pickOrdinary (phase : String) (hand : List Nat) (showCount : Bool) : List Json :=
+  hand.zipIdx.filterMap fun (count,k) => if count = 0 then none else
+    some (move phase (if showCount then [k,count] else [k]))
+private def focusedHand (c : Json) (scope : String) (seat : Nat) : List Nat :=
+  ns (evidence c (scope ++ ":resources") seat) ++ ns (evidence c (scope ++ ":commodities") seat)
+
+private def harborOffers (c : Json) (actor : Nat) (sent : Option Nat := none) : List Json :=
+  let hand := evidence c "actor:resources" actor
+  let resources := (ns (cityFact c "kinds")).filter fun k => k < 6 && nat (idx hand k) > (if sent = some k then 1 else 0)
+  ((neighbors c actor).filter (fun p => !(ns (turnFact c)).contains p)).flatMap fun (p : Nat) =>
+    resources.map (fun (k : Nat) => move "offer" [p,k])
+
+private def menu (c : Json) (phase : String) (p : Nat) : Except String Json := do
+  let target := (roleList c).headD 0
+  let kinds := ns (cityFact c "kinds")
+  let state := sites c
+  let owed := nat (field c "responder")
+  let phaseResult := match phase with
+  | "white" | "red" => options ((List.range 6).map (fun i => move "die" [(i+1 : Nat)]))
+  | "wall" =>
+    let walls := cityFact c "walls"
+    let used := (ns walls).count p
+    optional ((vertices c).filterMap fun v =>
+      if idx walls v == (0 : Json) && Progress.freeWall (ownAt c p v) (building (idx state v)) used then
+        some (move "wall" [v]) else none)
+  | "number-first" | "number-second" =>
+    let first := nat (choice c)
+    let terrain := evidence c "public:terrain"
+    optional ((xs terrain).zipIdx.filterMap fun (tile,i) =>
+      if idx tile 0 != ((-1 : Int) : Json) && Progress.eligibleNumbers (nat (idx tile 0)) (nat (idx tile 1)) &&
+        (phase == "number-first" || idx tile 1 != idx (idx terrain first) 1) then some (move "number" [i]) else none)
+  | "road" =>
+    let stock := nat (idx (evidence c "public:piece-stock") p)
+    let connected := fun v => ownAt c p v || (siteOwner (idx state v) == 0 && near c p v)
+    optional ((xs (cityFact c "edges")).filterMap fun edge =>
+      let a := nat (idx edge 0)
+      let b := nat (idx edge 1)
+      if Progress.legalRoad (!(roads c).any (fun r => ends r == [a,b])) (connected a) (connected b) (stock > 0)
+        then some (move "build" [a,b]) else none)
+  | "promote" =>
+    let squad := units c p
+    let politics := nat (idx (idx (cityFact c "levels") p) 1)
+    optional (squad.filterMap fun (v,id,rank) =>
+      let used := (squad.filter (fun u => u.2.2 == rank+1)).length
+      if Progress.promotion rank used politics ((ns (turnFact c)).contains id) then some (move "promote" [v,id]) else none)
+  | "harbor" => optional (harborOffers c p)
+  | "harbor-reply" =>
+    options (choiceOrPass ((ns (evidence c "responder:commodities" owed)).zipIdx.filterMap fun (n,k) =>
+      if n > 0 then some (move "reply" [(k+6 : Nat), choice c]) else none))
+  | "audit-seat" | "inquiry-seat" | "pledge-seat" =>
+    optional ((neighbors c p).filterMap fun other =>
+      if (phase != "audit-seat" || Progress.higher (nat (idx (scores c) p)) (nat (idx (scores c) other))) &&
+        (phase != "pledge-seat" || !(units c other).isEmpty) then some (move "seat" [other]) else none)
+  | "audit-take" => options (choiceOrPass (pickOrdinary "take" (focusedHand c "target" target) true))
+  | "merchant" =>
+    optional ((xs (evidence c "public:terrain")).zipIdx.filterMap fun (tile,i) =>
+      if num (idx tile 0) >= 0 && place c p i then some (move "merchant" [i]) else none)
+  | "fleet" | "resource" | "commodity" =>
+    optional ((kinds.filter (fun k => phase == "fleet" || (decide (k < 6)) == (phase == "resource"))).map (fun (k : Nat) => move "kind" [k]))
+  | "remove-road" =>
+    optional ((roads c).filterMap fun r =>
+      let owner := nat (idx r 2)
+      let roadEnds := ends r
+      if roadEnds.any (fun v => Progress.openEndpoint ((links c owner).filter (fun edge => (ends edge).contains v)).length
+        (ownAt c owner v && (building (idx state v) > 0 || !(army (idx state v)).isEmpty))) then
+        some (move "remove" (roadEnds.map (fun (n : Nat) => (n : Json)))) else none)
+  | "inquiry" =>
+    let cards := (xs (evidence c "target:progress-hand" target)).map str
+    let ids : List String := cards.foldl (fun acc id => if acc.contains id then acc else acc ++ [id]) []
+    optional (ids.map (fun (id : String) => move "take-card" [id, cards.count id]))
+  | "intrigue" =>
+    optional ((neighbors c p).flatMap fun other => (units c other).filterMap fun (v,id,_) =>
+      if near c p v then some (move "displace" [v,id]) else none)
+  | "retreat" =>
+    let start := nat (idx (choice c) 0)
+    let vacant := (reachable c p start).filter (fun v => v != start && siteOwner (idx state v) == 0)
+    options (if vacant.isEmpty then [move "retreat" [(-1 : Int)]] else vacant.map (fun (v : Nat) => move "retreat" [v]))
+  | "seizure" | "tribute" => options (pickOrdinary "give" (focusedHand c "responder" owed) false)
+  | "robber-levy" =>
+    let robberTile := evidence c "public:cities-and-knights.robber"
+    options (((List.range (xs (cityFact c "corners")).length).filter (fun (tile : Nat) => (tile : Json) != robberTile)).map (fun (i : Nat) => move "robber" [i]))
+  | "robber-draw" => options [move "draw"]
+  | "pledge-take" => options ((units c p).map (fun (v,id,_) => move "knight" [v,id]))
+  | "pledge-replace" =>
+    let cap := nat (idx (choice c) 0)
+    let slots := (vertices c).filter (fun v => siteOwner (idx state v) == 0 && near c p v)
+    let ranks := ((List.range cap).map Nat.succ).filter (fun r =>
+      Progress.replacement r cap ((units c p).filter (fun u => u.2.2 == r)).length)
+    optional (slots.flatMap (fun (v : Nat) => ranks.map (fun (r : Nat) => move "replace" [v,r])))
+  | _ => .null
+  if phaseResult == .null then throw ("unknown model menu " ++ phase) else pure phaseResult
+
+private def pending (phase : String) (p : Nat) (data : Json := .null) := arr [phase,p,data]
+private def next (phase : String) (p : Nat) (data : Json := .null) := obj [("next", pending phase p data)]
+private def effects (ops : List (List Json)) := obj [("effects", arr (ops.map arr))]
+private def schedule (ops : List (List Json)) (step : Json) := add (effects ops) "next" step
+private def repeatPhase (phase : String) (p left : Nat) (allowed : Bool := true) :=
+  if left > 1 && allowed then pending phase p (left-1 : Nat) else .null
+private def debit (fromSeat toSeat : Nat) (resource : Json) (charges : Nat := 1) : List Json :=
+  ["transfer",fromSeat,toSeat,resource,charges]
+
+private def exchange (actor responder : Nat) (resource commodity : Json) (funded : Bool) : List (List Json) :=
+  if funded then [debit actor responder resource, debit responder actor commodity] else []
+
+theorem emptyBarterTransfersNothing (actor responder : Nat) (resource commodity : Json) :
+    exchange actor responder resource commodity false = [] := rfl
+
+theorem fullBarterTransfersBoth (actor responder : Nat) (resource commodity : Json) :
+    exchange actor responder resource commodity true =
+      ([["transfer",actor,responder,resource,1],["transfer",responder,actor,commodity,1]] : List (List Json)) := rfl
+
+private def start (c : Json) (id : String) (p : Nat) : Json :=
+  match id with
+  | "dialwright" => next "white" p
+  | "hoistwright" => effects [["modifier","crane",1]]
+  | "bastion-works" => next "wall" p
+  | "contour-survey" => next "number-first" p
+  | "catchment" | "quarry-charter" =>
+    let kind := if id == "catchment" then 4 else 1
+    let count := ((xs (evidence c "public:terrain")).zipIdx.filter (fun (t,i) => nat (idx t 0) == kind && place c p i)).length
+    effects [["gain",p,kind,(min (count*2) (nat (evidence c "server:resource-supply")) : Nat)]]
+  | "ward-clinic" => effects [["modifier","clinic",arr [arr [1,2],arr [4,1]]]]
+  | "paver-crews" => next "road" p 2
+  | "forge-tutors" => next "promote" p 2
+  | "right-of-way" => next "remove-road" p
+  | "mustering-call" => effects ((units c p).map (fun (_,kid,_) => ["ready",kid]))
+  | "quiet-inquiry" => next "inquiry-seat" p
+  | "border-writ" => next "intrigue" p
+  | "seizure-order" | "tribute-feast" =>
+    let seizure := id == "seizure-order"
+    let phase := if seizure then "seizure" else "tribute"
+    let debt := if seizure then Progress.seizure else Progress.tribute
+    let sum := cityFact c "hand-totals"
+    obj [("queue", arr ((neighbors c p).filterMap fun q =>
+      let amount := debt (nat (idx (scores c) p)) (nat (idx (scores c) q)) (nat (idx sum q))
+      if amount > 0 then some (pending phase q amount) else none))]
+  | "roving-levy" => next "robber-levy" p
+  | "pledge-levy" => next "pledge-seat" p
+  | "quayside-barter" => next "harbor" p
+  | "tithe-audit" => next "audit-seat" p
+  | "market-steward" => next "merchant" p
+  | "convoy-license" => next "fleet" p
+  | "bulk-requisition" => next "resource" p
+  | "guild-requisition" => next "commodity" p
+  | _ => .null
+
+private def resolve (c : Json) (phase : String) (actor p : Nat) : Json :=
+  let selected := field (field c "command") "move"
+  let a := idx selected 1
+  let b := idx selected 2
+  let info := choice c
+  let left := nat info
+  if selected == pass && phase != "harbor-reply" then obj [] else
+  match phase with
+  | "white" => next "red" p a
+  | "red" => effects [["dice",info,a]]
+  | "wall" => effects [["wall",a,p]]
+  | "number-first" => next "number-second" p a
+  | "number-second" => effects [["number",info,a]]
+  | "road" | "promote" => schedule [[phase,p,a,b]] (repeatPhase phase p left)
+  | "harbor" => schedule [["harbor-used",a]] (pending "harbor-reply" (nat a) b)
+  | "harbor-reply" =>
+    let accepted := selected != pass
+    let charges := exchange actor p info a accepted
+    let again := harborOffers c actor (if accepted then some (nat info) else none)
+    schedule charges (if again.isEmpty then .null else pending "harbor" actor)
+  | "audit-seat" => next "audit-take" p (arr [a,2])
+  | "audit-take" =>
+    let rival := nat (idx info 0)
+    let due := nat (idx info 1)
+    let total := nat (idx (cityFact c "hand-totals") rival)
+    schedule [debit rival p a] (if due > 1 && total > 1 then pending phase p (arr [rival,(due-1 : Nat)]) else .null)
+  | "merchant" => effects [["merchant",a,p]]
+  | "fleet" => effects [["fleet",a]]
+  | "resource" | "commodity" =>
+    let need := if phase == "resource" then "resource" else "commodity"
+    let count := if phase == "resource" then 2 else 1
+    effects ((roleList c).map (fun q => debit q p a (Progress.levy count (nat (evidence c ("target:" ++ need ++ "-count") q)))))
+  | "remove-road" =>
+    let r := ((roads c).find? fun r => ends r == [nat a,nat b]).getD .null
+    let owner := nat (idx r 2)
+    schedule [["remove-road",a,b,owner]] (if owner == p then pending "road" p 1 else .null)
+  | "inquiry-seat" => next "inquiry" p a
+  | "inquiry" => effects [["take-progress",info,p,a]]
+  | "intrigue" =>
+    let site := idx (sites c) (nat a)
+    let owner := siteOwner site
+    let knight := ((army site).find? (fun row => idx row 0 == b)).getD .null
+    schedule [["withdraw",owner,a,b]] (pending "retreat" owner (arr [a,knight]))
+  | "retreat" => effects [["retreat",p,a,idx info 1]]
+  | "seizure" | "tribute" => schedule [debit p (if phase == "tribute" then actor else 0) a] (repeatPhase phase p left)
+  | "robber-levy" =>
+    let total := cityFact c "hand-totals"
+    let caught := (neighbors c p).filter (fun q => place c q (nat a) && nat (idx total q) > 0)
+    schedule [["robber",a,arr (caught.map (idx total))]] (pending "robber-draw" p (arr (caught.map (fun (q : Nat) => (q : Json)))))
+  | "robber-draw" =>
+    let beforeState := field c "before"
+    let samples := idx (field c "step") 1
+    effects ((roleList c).zipIdx.map (fun (q,i) =>
+      let hand := ns (idx (field beforeState "bank") q) ++ ns (idx (field beforeState "goods") q)
+      let kind := (Progress.selectOrdinary hand (nat (idx samples i))).getD 9
+      debit q p kind))
+  | "pledge-seat" => next "pledge-take" (nat a)
+  | "pledge-take" =>
+    let member := ((units c p).find? (fun (_,id,_) => id == nat b)).getD (0,0,0)
+    let ready := (field (evidence c "public:knight-readiness") (toString (nat b))).getBool?.toOption.getD false
+    schedule [["withdraw",p,a,b],["disband",b]] (pending "pledge-replace" actor (arr [member.2.2,ready]))
+  | "pledge-replace" => effects [["replace",p,a,b,idx info 1]]
+  | _ => .null
+
+private def model (c : Json) : Except String Json := do
+  let id := str (field c "card")
+  let phase := str (field c "phase")
+  let actor := persona c "actor"
+  let seat := persona c "seat"
+  let some card := Progress.catalog.find? (fun card => card.id == id) | throw "unknown modeled card"
+  let payload := arr (((Progress.event card).take 3).map Json.str ++ [1])
+  let responder := if seat == actor then 0 else seat
+  if nat (field c "actor") != actor || nat (field c "responder") != responder || actor == 0 || seat == 0 then
+    throw "incorrect modeled command custody"
+  if phase == "draw" then
+    if card.timing == .onDraw then return obj [("point", 1), ("event", payload)] else throw "card is not a reveal"
+  if phase == "play" then
+    let state := field c "before"
+    let held := (xs (idx (field (field state "progress") "hands") actor)).any (fun i => str i == id)
+    let beforeRoll := (field state "before").getBool?.toOption.getD false
+    let rolled := nat (field state "die") > 0
+    if !Progress.playable held beforeRoll rolled card.timing ||
+      (id == "roving-levy" && ((field state "robberOnline").getBool?.toOption.getD false) == false) then
+      throw "progress card unavailable"
+    let options := start c id actor
+    if options == .null then throw "unknown modeled play"
+    return add options "event" payload
+  if phase.endsWith "-menu" then
+    return ← menu c ((phase.dropEnd 5).toString) seat
+  let state := field c "before"
+  let supplied := xs (idx (field c "step") 1)
+  let bounds := ns (field state "progressRandom")
+  if supplied.length != bounds.length || (supplied.zip bounds).any (fun (value, limit) => num value < 0 || nat value >= limit) then
+    throw "invalid progress entropy"
+  let published := xs (field state "menu")
+  let selected := field (field c "command") "move"
+  if !published.contains selected then throw "stale or invalid progress decision"
+  let plan := resolve c phase actor seat
+  if plan == .null then throw "unknown modeled choice" else return plan
+
+def run (path : String) : IO Unit := do
+  let raw ← IO.FS.readFile path
+  let input ← IO.ofExcept (Json.parse raw)
+  let result := (xs input).map fun c =>
+    let outcome := match model c with
+      | .ok value => value
+      | .error reason => obj [("refused", reason)]
+    arr [field c "name", outcome]
+  let prices := (Progress.clinicPrice [0,3,0,1,2,0] true).map (fun (n : Nat) => (n : Json))
+  let defenders := (Progress.defenders [2,2,0] 3).map (fun (n : Nat) => (n : Json))
+  IO.println (obj [("cases", arr result), ("clinic", arr prices), ("defence", arr defenders)]).compress
+
+end CardTrace
+
 def main (args : List String) : IO Unit := do
+  if let ["progress-traces", path] := args then
+    return ← CardTrace.run path
+  if args == ["progress-events"] then
+    return ← Progress.showCardEvents
+  if args == ["progress-catalog"] then
+    return ← Progress.showCatalog
+  if args == ["progress"] then
+    return ← Progress.showConformance
   if args == ["walls"] then
     return ← showWalls
   if args == ["terrain"] then
