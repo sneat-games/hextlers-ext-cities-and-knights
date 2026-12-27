@@ -70,9 +70,12 @@ def verify(work, host):
     shutil.copytree(PACK, destination)
     # New companion hooks are tested in the pinned module with the same
     # interpreter as the real CLI. The host checkout is never executed.
-    shutil.copy(ROOT / "scripts/city_test.go", work)
-    run("go", "test", "-count=1", "city_test.go", cwd=work)
+    tests = ["city_test.go", "progress_test.go"]
+    for test in tests:
+        shutil.copy(ROOT / "scripts" / test, work)
+    run("go", "test", "-count=1", *tests, cwd=work)
     print("28 terrain, 2056 economy, 2592 event and 128 wall comparisons, six proofs and 2–4 seat examples passed")
+    print("25 catalog rows and 644 progress comparisons, all card effects, placed odds, defence, deck conservation and refusals passed")
     cli = work / "hextler"
 
     def compile_cli():
@@ -118,6 +121,22 @@ def verify(work, host):
                             env=dict(os.environ, GOWORK="off", GOTOOLCHAIN="local"))
     require(mutant.returncode and "city model mismatch" in mutant.stdout and
             "unlock 0 0 2" in mutant.stdout, "City mutant must fail at the threshold")
+    progress_changed = original.replace("red <= level + 1\n", "red < level + 1\n", 1)
+    require(progress_changed != original, "Missing progress mutant")
+    policy.write_text(progress_changed)
+    mutant = subprocess.run(["go", "test", "-count=1", "-run", "TestProgressModel", *tests],
+                            cwd=work, text=True, capture_output=True, timeout=120,
+                            env=dict(os.environ, GOWORK="off", GOTOOLCHAIN="local"))
+    require(mutant.returncode and "progress model mismatch" in mutant.stdout and
+            "eligible 2 1 1" in mutant.stdout, "Progress mutant must fail at the inclusive threshold")
+    odds_changed = original.replace("odds[a], odds[b] = odds[b], odds[a]", "pass", 1)
+    require(odds_changed != original, "Missing tile odds mutant")
+    policy.write_text(odds_changed)
+    mutant = subprocess.run(["go", "test", "-count=1", "-run", "TestProgressContourOnPlacedIsland", *tests],
+                            cwd=work, text=True, capture_output=True, timeout=120,
+                            env=dict(os.environ, GOWORK="off", GOTOOLCHAIN="local"))
+    require(mutant.returncode and "tile odds diverged after Contour Survey" in mutant.stdout,
+            "Tile odds mutant must fail after a placed swap")
     policy.write_text(original.replace('"vacant": "1"', '"vacant": "2"', 1))
     compile_cli()
     run(cli, "validate", ACTION, cwd=work, failure="vacant 1 own ready: model")

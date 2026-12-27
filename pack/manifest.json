@@ -1,20 +1,226 @@
 {
   "id": "cities-and-knights",
-  "revision": 6,
-  "provides": ["military.knight-levels@1", "structures.settlements@1", "structures.cities@1"],
+  "revision": 7,
+  "provides": [
+    "military.knight-levels@1",
+    "structures.settlements@1",
+    "structures.cities@1"
+  ],
   "rule": "cities-and-knights#req:develop",
   "action": {
     "name": "develop",
     "inputs": [
-      ["vacant", "1", "2", "3", "settlement", "city", "metropolis"],
-      ["1", "2", "3", "settlement", "city", "metropolis"],
-      ["own", "enemy"]
+      [
+        "vacant",
+        "1",
+        "2",
+        "3",
+        "settlement",
+        "city",
+        "metropolis"
+      ],
+      [
+        "1",
+        "2",
+        "3",
+        "settlement",
+        "city",
+        "metropolis"
+      ],
+      [
+        "own",
+        "enemy"
+      ]
     ],
     "accept": "developed",
-    "reject": ["own-site-required", "invalid-step"],
+    "reject": [
+      "own-site-required",
+      "invalid-step"
+    ],
     "event": "piece.developed",
     "metric": "cities-and-knights.developments"
   },
-  "proofs": ["success", "rejection", "once"],
+  "proofs": [
+    "success",
+    "rejection",
+    "once"
+  ],
+  "progressCards": [
+    {
+      "id": "dialwright",
+      "name": "Dialwright",
+      "deck": "science",
+      "copies": 2,
+      "timing": "before-roll"
+    },
+    {
+      "id": "hoistwright",
+      "name": "Hoistwright",
+      "deck": "science",
+      "copies": 2,
+      "timing": "action"
+    },
+    {
+      "id": "bastion-works",
+      "name": "Bastion Works",
+      "deck": "science",
+      "copies": 1,
+      "timing": "action"
+    },
+    {
+      "id": "contour-survey",
+      "name": "Contour Survey",
+      "deck": "science",
+      "copies": 2,
+      "timing": "action"
+    },
+    {
+      "id": "catchment",
+      "name": "Catchment",
+      "deck": "science",
+      "copies": 2,
+      "timing": "action"
+    },
+    {
+      "id": "ward-clinic",
+      "name": "Ward Clinic",
+      "deck": "science",
+      "copies": 2,
+      "timing": "action"
+    },
+    {
+      "id": "quarry-charter",
+      "name": "Quarry Charter",
+      "deck": "science",
+      "copies": 2,
+      "timing": "action"
+    },
+    {
+      "id": "paver-crews",
+      "name": "Paver Crews",
+      "deck": "science",
+      "copies": 2,
+      "timing": "action"
+    },
+    {
+      "id": "forge-tutors",
+      "name": "Forge Tutors",
+      "deck": "science",
+      "copies": 2,
+      "timing": "action"
+    },
+    {
+      "id": "public-archive",
+      "name": "Public Archive",
+      "deck": "science",
+      "copies": 1,
+      "timing": "on-draw"
+    },
+    {
+      "id": "right-of-way",
+      "name": "Right of Way",
+      "deck": "politics",
+      "copies": 2,
+      "timing": "action"
+    },
+    {
+      "id": "mustering-call",
+      "name": "Mustering Call",
+      "deck": "politics",
+      "copies": 2,
+      "timing": "action"
+    },
+    {
+      "id": "quiet-inquiry",
+      "name": "Quiet Inquiry",
+      "deck": "politics",
+      "copies": 3,
+      "timing": "action"
+    },
+    {
+      "id": "border-writ",
+      "name": "Border Writ",
+      "deck": "politics",
+      "copies": 2,
+      "timing": "action"
+    },
+    {
+      "id": "seizure-order",
+      "name": "Seizure Order",
+      "deck": "politics",
+      "copies": 2,
+      "timing": "action"
+    },
+    {
+      "id": "roving-levy",
+      "name": "Roving Levy",
+      "deck": "politics",
+      "copies": 2,
+      "timing": "action"
+    },
+    {
+      "id": "pledge-levy",
+      "name": "Pledge Levy",
+      "deck": "politics",
+      "copies": 2,
+      "timing": "action"
+    },
+    {
+      "id": "civic-charter",
+      "name": "Civic Charter",
+      "deck": "politics",
+      "copies": 1,
+      "timing": "on-draw"
+    },
+    {
+      "id": "tribute-feast",
+      "name": "Tribute Feast",
+      "deck": "politics",
+      "copies": 2,
+      "timing": "action"
+    },
+    {
+      "id": "quayside-barter",
+      "name": "Quayside Barter",
+      "deck": "commerce",
+      "copies": 2,
+      "timing": "action"
+    },
+    {
+      "id": "tithe-audit",
+      "name": "Tithe Audit",
+      "deck": "commerce",
+      "copies": 2,
+      "timing": "action"
+    },
+    {
+      "id": "market-steward",
+      "name": "Market Steward",
+      "deck": "commerce",
+      "copies": 6,
+      "timing": "action"
+    },
+    {
+      "id": "convoy-license",
+      "name": "Convoy License",
+      "deck": "commerce",
+      "copies": 2,
+      "timing": "action"
+    },
+    {
+      "id": "bulk-requisition",
+      "name": "Bulk Requisition",
+      "deck": "commerce",
+      "copies": 4,
+      "timing": "action"
+    },
+    {
+      "id": "guild-requisition",
+      "name": "Guild Requisition",
+      "deck": "commerce",
+      "copies": 2,
+      "timing": "action"
+    }
+  ],
   "successes": 5
 }
