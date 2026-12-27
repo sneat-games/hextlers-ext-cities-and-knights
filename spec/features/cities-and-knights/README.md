@@ -27,11 +27,15 @@ Reject spent slots first (spent), then enemy sites (own-site-required), then any
 
 #### REQ: guilds
 
-The game session loader requires `propose` and every callback below in the same Starlark module, even for Standard or a fixed board. Only expansion matches with player placement use the city callbacks during play. In each signature, `s` is the game state.
+The game session loader requires `propose(before, after, owner)` and every callback below in the same Starlark module, even for Standard or a fixed board. The caller handles the transaction slot. The proposal returns `developed`, `own-site-required` or `invalid-step`.
+
+Only expansion matches with player placement use the city callbacks during play. In each signature, `s` is the game state. Setup, event resolution, production, purchase and reconciliation update it in place. The host ignores their return values.
 
 - `city_setup(s)` initialises the economy. `city_event(s, red, event)` resolves the red and event dice. `city_produce(s, i)` pays the city bonus for the producing tile at zero-based index `i`.
 - `city_offers(s)` lists candidate improvements and walls. `city_permit(s, m)` returns a boolean for each candidate move `m`. It checks improvements, walls and metropolis upgrades and returns true for unrelated actions. `city_apply(s, m)` buys an approved improvement or wall.
 - `city_reconcile(s)` removes unsupported walls after ordinary board changes. `city_limit(s, p)` gives the safe hand size for seat `p` on a seven.
+
+Offer at most one `["improve", track, level]` per track and one `["wall", vertex]` per vertex. Track indices 0, 1 and 2 mean Science, Politics and Trade respectively. The level is the next integer from 1 through 5. The vertex is a zero-based site index.
 
 The host chooses the preset and owns die rolls, turn progression and tile geometry. Keep the original CLI development experiment and fixed fixtures independent of the placed economy.
 
