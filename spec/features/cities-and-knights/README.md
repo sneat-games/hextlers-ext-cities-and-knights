@@ -27,7 +27,13 @@ Reject spent slots first (spent), then enemy sites (own-site-required), then any
 
 #### REQ: guilds
 
-For player-placed expansion matches, resolve the six city hooks from the same development module as propose. The host chooses the preset and owns die rolls, turn progression and tile geometry. Keep the original CLI development experiment and fixed fixtures independent of the placed economy.
+In an expansion match where players place their own buildings, load all city callbacks from the same Starlark module as `propose`. A replacement provider must supply every callback.
+
+- Use `city_setup` to initialise the economy, `city_event` for the event die and `city_produce` for each producing tile.
+- Use `city_offers`, `city_permit` and `city_apply` to list, validate and buy improvements and walls. The metropolis upgrade also checks `city_permit`.
+- Use `city_reconcile` after a board change to remove unsupported walls and `city_limit` to calculate each player's safe hand size on a seven.
+
+The host chooses the preset and owns die rolls, turn progression and tile geometry. Keep the original CLI development experiment and fixed fixtures independent of the placed economy.
 
 Each of two to four players starts with zero paper, coin and cloth and three zero improvement levels. This pack pays no bonus during placement. Standard handles the starting resources and calls `city_produce` once for each producing tile during play.
 
