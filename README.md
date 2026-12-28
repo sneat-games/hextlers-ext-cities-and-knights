@@ -24,7 +24,7 @@ Cities & Knights revision 7 implements 25 progress cards across three 18-card de
 
 ## Verify a trusted checkout
 
-Use Go 1.27.3, Lean 4.36.0, Specs Core CLI 0.68.1 and Python 3.10 or later. Give the check a clean Hextlers checkout whose origin/main history includes [the pinned host commit](https://github.com/sneat-games/hextlers/tree/c6bfe56e67f39297e779113d5cc04ad7ec7aa2a0). The first run may download Go dependencies.
+Use Go 1.27.3, Lean 4.36.0, Specs Core CLI 0.68.1 and Python 3.10 or later. Give the check a clean Hextlers checkout at [the exact host commit](https://github.com/sneat-games/hextlers-go/tree/df98adfd390d9d9b231ffdfb16336c6422f20439). The first run may download Go dependencies.
 
 ```sh
 python3 scripts/check.py /path/to/hextlers
@@ -36,17 +36,17 @@ For terrain production the check adds 28 comparisons of guilds and complete hand
 
 The [progress suite](scripts/progress_test.go) checks the manifest against all 25 modeled card definitions, compares 644 cases with Lean, and plays every action card through its effect. The suite compares draw, supply, promotion, theft, defence, tile eligibility, road endpoints and card debts. It verifies tile odds on placed boards with and without Iron World, and checks that two decks with the same counts yield different cards when their return order differs after serialization and restore. Mutations to the red-die threshold and the paired odds swap must fail. The host supplies setup permutations and bounded theft samples through the immutable match profile.
 
-Run the [paired trace check](scripts/check_paired.py) from a trusted checkout. Supply the reviewed host module, a disposable source export of the scoped SDK host with this exact pack in `packs/cities-and-knights`, and the reviewed Standard, Scout and Iron World Starlark files.
+Run the [paired trace check](scripts/check_paired.py) from a trusted checkout. Supply a clean checkout of the pinned public engine, a disposable export of that same commit with this exact pack in `packs/cities-and-knights`, and the reviewed Standard, Scout and Iron World Starlark files.
 
 | Trace input | Validated commit | Checkout path at that commit |
 | --- | --- | --- |
-| Hextlers module for standalone evaluation | `1dddff9d9afbe2e3dd828d60ae300804599db52c` | Module root |
-| Hextlers module for scoped evaluation | `841af8b3df715e2520d9e2b3a1463f04fe648360` | Module root |
+| Hextlers module for standalone evaluation | `df98adfd390d9d9b231ffdfb16336c6422f20439` | Module root |
+| Hextlers module for scoped evaluation | `df98adfd390d9d9b231ffdfb16336c6422f20439` | Module root |
 | Standard provider | `213ee04a97dff52c4d7d8717dfe8067b0271d4b0` | `pack/standard.star` |
 | Scout provider | `8790a8b4e059a7728196ad624d0e5cf6665efd6f` | `pack/choose.star` |
-| Iron World bundled source from the pinned Hextlers host | `c6bfe56e67f39297e779113d5cc04ad7ec7aa2a0` | `packs/iron-world/iron.star` |
+| Iron World bundled source from the pinned Hextlers host | `df98adfd390d9d9b231ffdfb16336c6422f20439` | `packs/iron-world/iron.star` |
 
-Use `git archive` to export the scoped SDK module into a temporary directory. Replace the three files in its `packs/cities-and-knights` directory with the files from this extension's `pack` directory. Export the three Starlark inputs with `git show <commit>:<checkout-path>`, then pass those exact files to the check.
+Use `git archive` on the same pinned public engine commit to create the second input in a temporary directory. Replace the three files in its `packs/cities-and-knights` directory with the files from this extension's `pack` directory. Export the three Starlark inputs with `git show <commit>:<checkout-path>`, then pass those exact files to the check.
 
 ```sh
 python3 -B scripts/check_paired.py /path/to/host /scratch/sdk /scratch/standard.star /scratch/scout.star /scratch/iron.star
@@ -58,8 +58,8 @@ The paired check verifies the Iron World upgrade debit and exercises the supplie
 
 ## Contributing
 
-Update the requirement, manifest revision, proofs, policy and counterexamples together. Use a reviewed pull request with green CI. Coordinate changes to the game lock separately after merge. Keep the host pinned to a reviewed main revision. See [the product record](https://github.com/sneat-games/hextlers/blob/main/docs/progress.md) for milestones and reviews. Source is licensed under [AGPL-3.0-only](LICENSE). No third-party art or branding rights are granted.
+Update the requirement, manifest revision, proofs, policy and counterexamples together. Use a reviewed pull request with green CI. Coordinate changes to the game lock separately after merge. Keep the host pinned to a reviewed main revision. See [the associated rules and engine repository](https://github.com/sneat-games/hextlers-go) for the public host. Source is licensed under [AGPL-3.0-only](LICENSE). No third-party art or branding rights are granted.
 
 ## Review evidence
 
-[First review](https://github.com/sneat-games/hextlers-ext-cities-and-knights/commit/c71d4265555ee2c6c0f2bc03a8cc097ebbcf4819#commitcomment-217291708) and [verification](https://github.com/sneat-games/hextlers-ext-cities-and-knights/commit/57cd0f88c22231b9dc7218122c209d586b79f2b8#commitcomment-217291795) by Claude Opus 5.6 on 2026-12-26. Fixed the host pin mismatch, enforced ancestry and checked literal moves and refusal counts. Follow-up checks verify every decision, invalid input and the metric name against an exported host commit. Full host safety, metrics and citation probes live in [the pinned host suite](https://github.com/sneat-games/hextlers/blob/c6bfe56e67f39297e779113d5cc04ad7ec7aa2a0/scripts/check.sh). The CI workflow retains the host’s exact action SHAs. Version labels are omitted to avoid unverified mappings.
+[First review](https://github.com/sneat-games/hextlers-ext-cities-and-knights/commit/c71d4265555ee2c6c0f2bc03a8cc097ebbcf4819#commitcomment-217291708) and [verification](https://github.com/sneat-games/hextlers-ext-cities-and-knights/commit/57cd0f88c22231b9dc7218122c209d586b79f2b8#commitcomment-217291795) by Claude Opus 5.6 on 2026-12-26. Fixed the host pin mismatch, enforced ancestry and checked literal moves and refusal counts. Follow-up checks verify every decision, invalid input and the metric name against an exported host commit. Full host safety, metrics and citation probes live in [the pinned host suite](https://github.com/sneat-games/hextlers-go/blob/df98adfd390d9d9b231ffdfb16336c6422f20439/scripts/check.sh). The CI workflow retains the host’s exact action SHAs. Version labels are omitted to avoid unverified mappings.

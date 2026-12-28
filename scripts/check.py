@@ -47,10 +47,11 @@ def verify(work, host):
     require(not run("git", "status", "--porcelain", cwd=host), "Use a clean host")
     sha = (ROOT / "host.txt").read_text().strip()
     require(re.fullmatch(r"[a-f0-9]{40}", sha), "Invalid host pin")
+    require(run("git", "rev-parse", "HEAD", cwd=host) == sha, "Use the exact commit from host.txt")
     run("git", "merge-base", "--is-ancestor", sha, "origin/main", cwd=host)
-    for doc in (ROOT / "README.md", ROOT / "spec/features/cities-and-knights/README.md"):
-        links = re.findall(r"github.com/sneat-games/hextlers/(?:tree|blob)/([0-9a-f]{40})", doc.read_text())
-        require(links and set(links) == {sha}, f"Incorrect host reference in {doc}")
+    links = re.findall(r"github\.com/sneat-games/hextlers-go/(?:tree|blob)/([0-9a-f]{40})",
+                       (ROOT / "README.md").read_text())
+    require(links and set(links) == {sha}, "Incorrect host reference in README.md")
     require(sorted(p.name for p in PACK.iterdir()) == sorted(FILES), "Unexpected pack contents")
     manifest = json.loads((PACK / FILES[0]).read_text())
     require(manifest["id"] == ID and manifest["rule"] == RULE, "Wrong pack identity")
@@ -62,7 +63,7 @@ def verify(work, host):
     require(manifest["action"]["metric"] == "cities-and-knights.developments", "Wrong metric")
     archive = work / "host.tar"
     run("git", "archive", "--output", archive, sha, "go.mod", "go.sum", "lean-toolchain",
-        "cmd", "engine", "internal", "packs", cwd=host)
+        "cmd", "engine", "match", "packs", cwd=host)
     run("tar", "-xf", archive, cwd=work)
     destination = work / "packs" / ID
     # Delete only the bundled snapshot in the disposable archive.
