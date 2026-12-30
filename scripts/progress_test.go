@@ -657,3 +657,13 @@ func TestProgressRefusals(t *testing.T) {
 		})
 	}
 }
+
+// specscore:verifies feature/cities-and-knights#ac:defence-progress
+func TestProgressUnitsPreserveOwnerAndOrder(t *testing.T) {
+	evaluate(t, progressFixture+`
+s = {"sites":[[0,0,[]],[2,0,[[7,2]]],[1,0,[[9,2],[3,1]]],[1,1,[]],[1,0,[[5,3]]]]}
+equal(progress_units(s,1), [(2,9,2),(2,3,1),(4,5,3)])
+equal(progress_units(s,2), [(1,7,2)])
+equal(progress_units(s,3), [])
+`)
+}
