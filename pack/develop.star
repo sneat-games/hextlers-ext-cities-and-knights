@@ -384,7 +384,9 @@ def progress_price(s, m, base):
 
 
 def progress_units(s, p):
-    return [(v, unit[0], unit[1]) for v, (owner, _, army) in enumerate(s["sites"]) if owner == p for unit in army]
+    # Check ownership before visiting the army. Keep site and unit order.
+    sites = s["sites"]
+    return [(v, unit[0], unit[1]) for v in range(len(sites)) if sites[v][0] == p for unit in sites[v][2]]
 
 
 def progress_ready(s, kid):
