@@ -615,8 +615,10 @@ def progress_menu(s, runner):
     fail("unknown progress phase")
 
 
+# Standard asks for this on a seven and when a knight chases the robber.
 def progress_seven(s):
     if s["robberOnline"]:
+        s["progressPlayed"] = ""
         progress_pending(s, "robber-seven", s["p"], None)
 
 

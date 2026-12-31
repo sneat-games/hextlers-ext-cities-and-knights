@@ -623,7 +623,10 @@ def check():
     equal([s["p"],s["progressPhase"],s["walls"][0]],[2,"pillage",0])
     choose(s,["progress-pillage",4])
     equal([s["p"],s["sites"][6][1]],[1,3])
+    # A chase can follow a card of the same turn. The robber is not that card.
+    s["progressPlayed"] = "roving-levy"
     call(s,"seven")
+    equal(s["progressPlayed"],"")
     choose(s,["progress-robber",0])
     equal([call(s,"block",0),call(s,"block",4)],[True,False])
     choose(s,["progress-steal",3])
