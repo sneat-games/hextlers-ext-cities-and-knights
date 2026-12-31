@@ -129,6 +129,305 @@ theorem improvement (c : Bool) (l t g : Nat) (ok : eligible c l t g) :
 theorem pause (l t g : Nat) : ¬eligible false l t g := by
   simp [eligible]
 
+-- specscore:formalizes feature/cities-and-knights#req:metropolis
+namespace Classic
+
+-- Rewards kept by the host stop at the supply of 19 cards of a kind.
+def paid (amount held : Nat) : Nat := min amount (19 - held)
+
+theorem supplyHolds (amount held : Nat) (h : held ≤ 19) : held + paid amount held ≤ 19 := by
+  unfold paid
+  omega
+
+-- Any city or metropolis allows an improvement. Without one all tracks pause.
+def mayImprove (bases : List Nat) (level goods : Nat) : Bool :=
+  bases.any (fun base => base ≥ 2) && level < 5 && goods ≥ level + 1
+
+theorem pausedWithoutCity (bases : List Nat) (level goods : Nat) (h : ∀ base ∈ bases, base < 2) :
+    mayImprove bases level goods = false := by
+  have none : bases.any (fun base => base ≥ 2) = false := by
+    simp only [List.any_eq_false, decide_eq_true_eq]
+    intro base member
+    have := h base member
+    omega
+  simp [mayImprove, none]
+
+-- A title whose site is no metropolis any more is vacant.
+def keepsTitle (base : Nat) : Bool := base == 3
+
+-- Classic games pay nothing for an improvement unless the host keeps the bonus.
+def reward (classic bonus : Bool) (track : Nat) : Nat × Nat :=
+  if classic && !bonus then (0,0) else _root_.reward track
+
+theorem nothingByDefault (track : Nat) : reward true false track = (0,0) := rfl
+
+theorem bonusKeepsReward (classic : Bool) (track : Nat) :
+    reward classic true track = _root_.reward track := by cases classic <;> rfl
+
+inductive Title where | none | keep | blocked | claim
+  deriving DecidableEq
+
+-- The holder's level is zero while nobody has the metropolis of the track.
+def title (target : Nat) (holds : Bool) (holder : Nat) (free : Bool) : Title :=
+  if target < 4 then .none
+  else if holds then .keep
+  else if !free then .blocked
+  else if holder = 0 ∨ (target = 5 ∧ holder < 5) then .claim
+  else .none
+
+theorem lastLevelIsSafe (target : Nat) (free : Bool) : title target false 5 free ≠ .claim := by
+  unfold title
+  cases free <;> simp <;> split <;> simp
+
+theorem levelFourTakesNothing (holder : Nat) (free : Bool) (h : 0 < holder) :
+    title 4 false holder free ≠ .claim := by
+  have : holder ≠ 0 := by omega
+  cases free <;> simp [title, this]
+
+theorem levelFiveTakes (holder : Nat) (h : holder < 5) : title 5 false holder true = .claim := by
+  simp [title, h]
+
+theorem claimNeedsCity (target holder : Nat) (holds : Bool) :
+    title target holds holder false ≠ .claim := by
+  cases holds <;> simp [title] <;> split <;> simp
+
+def points (classic : Bool) (base : Nat) : Nat := base + (if classic ∧ base = 3 then 1 else 0)
+
+theorem twoMoreThanTheCity : points true 3 = points true 2 + 2 := rfl
+
+-- Moving a title: the new host is a metropolis, the old one a city again.
+def moveTitle (bases : List Nat) (old : Option Nat) (new : Nat) : List Nat :=
+  bases.zipIdx.map fun (base, i) => if i = new then 3 else if old = some i then 2 else base
+
+-- A lost attack takes ordinary cities only.
+def pillageable (base : Nat) : Bool := base == 2
+
+theorem oldHostOpensAgain (bases : List Nat) (old new : Nat) (h : old < bases.length) (n : old ≠ new) :
+    ((moveTitle bases (some old) new)[old]?).map pillageable = some true := by
+  simp [moveTitle, h, n, pillageable]
+
+theorem newHostIsSafe (bases : List Nat) (old : Option Nat) (new : Nat) (h : new < bases.length) :
+    ((moveTitle bases old new)[new]?).map pillageable = some false := by
+  simp [moveTitle, h, pillageable]
+
+-- Seat one owns sites zero and one, seat two owns two and three.
+def openTo (seat : Nat) (bases : List Nat) : List Nat :=
+  (bases.zipIdx.filter fun (base, i) => pillageable base && i / 2 + 1 == seat).map Prod.snd
+
+-- specscore:formalizes feature/cities-and-knights#req:level-three
+def commodityRate (level rate : Nat) : Nat := if level ≥ 3 then min rate 2 else rate
+
+def relief (alive : Bool) (level received : Nat) : Bool := alive && level ≥ 3 && received == 0
+
+theorem incomeEndsTheChoice (alive : Bool) (level received : Nat) (h : 0 < received) :
+    relief alive level received = false := by
+  have : received ≠ 0 := by omega
+  simp [relief, this]
+
+def Title.name : Title → String
+  | .none => "none" | .keep => "keep" | .blocked => "blocked" | .claim => "claim"
+
+def showRules : IO Unit := do
+  for target in [1:6] do
+    for holds in [false,true] do
+      for holder in [:6] do
+        for free in [false,true] do
+          IO.println s!"title {target} {holds} {holder} {free} {(title target holds holder free).name}"
+  for classic in [false,true] do
+    for base in [:4] do
+      IO.println s!"points {classic} {base} {points classic base}"
+    for bonus in [false,true] do
+      for track in [:3] do
+        let paid := reward classic bonus track
+        IO.println s!"reward {classic} {bonus} {track} {paid.1} {paid.2}"
+  for level in [:6] do
+    for rate in [2:5] do
+      IO.println s!"rate {level} {rate} {commodityRate level rate}"
+  for alive in [false,true] do
+    for level in [:6] do
+      for received in [:3] do
+        IO.println s!"relief {alive} {level} {received} {relief alive level received}"
+
+-- Science level three: who chooses, in which order, and from what.
+def clockwise (roller seats : Nat) : List Nat :=
+  (List.range seats).map fun i => (roller - 1 + i) % seats + 1
+
+def choosers (roller seats : Nat) (due : Nat → Bool) : List Nat := (clockwise roller seats).filter due
+
+theorem rollerFirst (seats : Nat) (h : 0 < seats) (due : Nat → Bool) (d : due 1) :
+    (choosers 1 seats due).head? = some 1 := by
+  cases seats with
+  | zero => omega
+  | succ n => simp [choosers, clockwise, List.range_succ_eq_map, d]
+
+theorem onlyDueSeats (roller seats seat : Nat) (due : Nat → Bool)
+    (h : seat ∈ choosers roller seats due) : due seat = true := by
+  simp [choosers] at h
+  exact h.2
+
+-- The menu lists the kinds of the market that the supply still has.
+def reliefMenu (kinds : List Nat) (held : Nat → Nat) : List Nat :=
+  kinds.filter fun k => k < 6 && held k < 19
+
+theorem neverSoldOut (kinds : List Nat) (held : Nat → Nat) (k : Nat)
+    (h : k ∈ reliefMenu kinds held) : k < 6 ∧ held k < 19 := by
+  simp [reliefMenu] at h
+  exact h.2
+
+-- The seat may decline. That move comes last, so a timeout takes a card.
+def reliefMoves (kinds : List Nat) (held : Nat → Nat) : List (Option Nat) :=
+  (reliefMenu kinds held).map some ++ [none]
+
+theorem mayDecline (kinds : List Nat) (held : Nat → Nat) : (reliefMoves kinds held).getLast? = some none := by
+  simp [reliefMoves]
+
+theorem timeoutTakesCard (kinds : List Nat) (held : Nat → Nat) (h : reliefMenu kinds held ≠ []) :
+    ∃ k, (reliefMoves kinds held).head? = some (some k) := by
+  cases menu : reliefMenu kinds held with
+  | nil => exact absurd menu h
+  | cons k rest => exact ⟨k, by simp [reliefMoves, menu]⟩
+
+-- Every chooser takes the first kind. The next one sees a smaller supply.
+def reliefRun (kinds : List Nat) : List Nat → (Nat → Nat) → List (Nat × Option Nat)
+  | [], _ => []
+  | seat :: rest, held =>
+    match reliefMenu kinds held with
+    | [] => (seat, none) :: reliefRun kinds rest held
+    | k :: _ => (seat, some k) :: reliefRun kinds rest (fun i => held i + if i = k then 1 else 0)
+
+-- The desert has no kind.
+def merchantTile (classic : Bool) (kind : Option Nat) (beside : Bool) : Bool :=
+  beside && (classic || kind.isSome)
+
+theorem desertNeedsHome (kind : Option Nat) : merchantTile true kind false = false := rfl
+
+-- Quayside Barter over one turn. Seat two has commodities, seat three has none.
+structure Barter where
+  copies : Nat
+  stock : Nat
+  used : List Nat
+  isOpen : Bool
+  choosing : Bool
+  ousted : Bool := false -- seat three has lost its last home
+
+inductive Deal where | play | pass | offer (seat : Nat) | later | reopen | gain | oust | finish
+  deriving DecidableEq
+
+def Barter.left (b : Barter) : List Nat :=
+  (if b.ousted then [2] else [2,3]).filter fun seat => !b.used.contains seat
+
+def Barter.pending (b : Barter) : Bool := b.isOpen && !b.left.isEmpty
+
+def Barter.moves (b : Barter) : List Deal :=
+  if b.choosing then
+    [.pass] ++ (if b.stock > 0 then b.left.map .offer else []) ++ [.later]
+  else
+    (if b.copies > 0 && !b.pending then [.play] else []) ++
+    (if b.pending && b.stock > 0 then [.reopen] else []) ++
+    (if b.stock = 0 then [.gain] else []) ++ (if b.ousted then [] else [.oust]) ++ [.finish]
+
+def Barter.step (b : Barter) : Deal → Barter
+  | .play => { b with copies := b.copies - 1, used := [], choosing := true }
+  | .pass => { b with isOpen := false, choosing := false }
+  | .later => { b with isOpen := true, choosing := false }
+  | .reopen => { b with choosing := true }
+  | .gain => { b with stock := b.stock + 1 }
+  | .oust => { b with ousted := true }
+  | .finish => { b with used := [], isOpen := false }
+  | .offer seat =>
+    let after := { b with used := b.used ++ [seat], stock := if seat = 2 then b.stock - 1 else b.stock }
+    let more := !after.left.isEmpty
+    { after with choosing := more && after.stock > 0, isOpen := more && after.stock = 0 }
+
+theorem oneOfferEach (b : Barter) (seat : Nat) (h : seat ∈ b.used) : Deal.offer seat ∉ b.moves := by
+  have closed : seat ∉ b.left := by simp [Barter.left, h]
+  unfold Barter.moves
+  cases b.choosing
+  · simp
+    repeat' split
+    all_goals simp
+  · by_cases s : b.stock > 0 <;> simp [s, closed]
+
+theorem laterKeepsOffers (b : Barter) : (b.step .later).left = b.left := rfl
+
+theorem reopeningPlaysNoCard (b : Barter) : (b.step .reopen).copies = b.copies := rfl
+
+theorem passClosesBarter (b : Barter) : Deal.reopen ∉ (b.step .pass).moves := by
+  by_cases s : b.stock = 0 <;> by_cases c : 0 < b.copies <;> by_cases o : b.ousted <;>
+    simp [Barter.moves, Barter.step, Barter.pending, s, c, o]
+
+-- A second copy is never locked by offers that nobody can receive.
+theorem secondCopyFree (b : Barter) (c : 0 < b.copies) (i : b.choosing = false) (l : b.left = []) :
+    Deal.play ∈ b.moves := by
+  simp [Barter.moves, Barter.pending, c, i, l]
+
+-- Running out of resources keeps the offers that are left.
+theorem emptyHandKeepsOffers (b : Barter) (seat : Nat)
+    (l : (b.step (.offer seat)).left ≠ []) (e : (b.step (.offer seat)).stock = 0) :
+    (b.step (.offer seat)).pending = true := by
+  simp only [Barter.step, Barter.pending, Barter.left] at *
+  simp_all
+  exact l
+
+def Deal.name : Deal → String
+  | .play => "play" | .pass => "pass" | .offer seat => s!"offer{seat}" | .later => "later"
+  | .reopen => "reopen" | .gain => "gain" | .oust => "oust" | .finish => "finish"
+
+def Barter.explore (b : Barter) (path : String) : Nat → List String
+  | 0 => []
+  | depth + 1 =>
+    let names := String.intercalate "," (b.moves.map Deal.name)
+    s!"barter {path} {b.copies} {b.stock} {b.isOpen} {names}" ::
+      b.moves.flatMap fun m => if m = .finish then [] else (b.step m).explore (path ++ "/" ++ m.name) depth
+
+def barterRows : List String :=
+  [0,1,2].flatMap fun stock => (Barter.mk 2 stock [] false false false).explore (toString stock) 7
+
+def showTurns : IO Unit := do
+  for roller in [1:4] do
+    for mask in [:8] do
+      let due := fun seat => (mask / 2 ^ (seat - 1)) % 2 == 1
+      IO.println s!"order {roller} {mask} {choosers roller 3 due}"
+  for iron in [false,true] do
+    let kinds := [0,2,1,4,5] ++ (if iron then [3] else []) ++ [6,7,8]
+    for mask in [:64] do
+      let held := fun k => if (mask / 2 ^ k) % 2 == 1 then 19 else 18
+      let moves := (reliefMoves kinds held).map fun kind => (kind.map toString).getD "pass"
+      IO.println s!"menu {iron} {mask} {String.intercalate "," moves}"
+  for left in [:4] do
+    let held := fun k => if k = 4 then 19 - left else 19
+    let run := reliefRun [0,2,1,4,5,6,7,8] (choosers 2 3 (fun _ => true)) held
+    let text := run.map fun (seat, kind) => s!"{seat}:{(kind.map toString).getD "pass"}"
+    IO.println s!"run {left} {String.intercalate "," text}"
+  for classic in [false,true] do
+    for kind in [none, some 0, some 1, some 2, some 3, some 4, some 5] do
+      for beside in [false,true] do
+        IO.println s!"merchant {classic} {(kind.map toString).getD "-1"} {beside} {merchantTile classic kind beside}"
+  for old in [none, some 0, some 1] do
+    for other in [1,2] do
+      for new in [2,3] do
+        let before := match old with
+          | none => [2,other,2,2]
+          | some host => [0,1].map (fun i => if i = host then 3 else other) ++ [2,2]
+        let after := moveTitle before old new
+        let open_ := [before, after].flatMap fun bases => [openTo 1 bases, openTo 2 bases]
+        IO.println s!"pillage {(old.map toString).getD "-1"} {other} {new} {open_}"
+  for track in [:3] do
+    for held in [16:20] do
+      let (wood, stone) := reward true true track
+      IO.println s!"clamp {track} {held} {paid wood held} {paid stone held}"
+  for a in [1,2] do
+    for b in [1,2] do
+      for level in [:3] do
+        for goods in [:4] do
+          IO.println s!"pause {a} {b} {level} {goods} {mayImprove [a,b] level goods}"
+  for base in [:4] do
+    IO.println s!"title-site {base} {keepsTitle base}"
+  for row in barterRows do
+    IO.println row
+
+end Classic
+
 -- specscore:formalizes feature/cities-and-knights#req:events
 def earns (red event score held level : Nat) : Bool :=
   decide (1 ≤ red ∧ red ≤ 6 ∧ 1 ≤ event ∧ event ≤ 3 ∧
@@ -330,6 +629,30 @@ theorem preservesEvent (selected : Option (Nat × Nat)) (white red event : Nat) 
 
 def cranePrice (base : Nat) (used : Bool) : Nat := base - (if used then 1 else 0)
 
+-- Purchases in one turn after some copies of a discount card. Each uses one.
+def discounted (copies : Nat) : Nat → List Bool
+  | 0 => []
+  | purchases+1 => (0 < copies : Bool) :: discounted (copies - 1) purchases
+
+theorem oneCopyEach (copies purchases : Nat) :
+    (discounted copies purchases).countP id = min copies purchases := by
+  induction purchases generalizing copies with
+  | zero => simp [discounted]
+  | succ n ih =>
+    cases copies with
+    | zero => simp [discounted, ih]
+    | succ c => simp [discounted, ih]
+
+-- Released games kept one copy at most.
+def discounts (classic : Bool) (copies purchases : Nat) : List Bool :=
+  discounted (if classic then copies else min copies 1) purchases
+
+def showDiscounts : IO Unit := do
+  for classic in [false,true] do
+    for copies in [:3] do
+      for purchases in [:4] do
+        IO.println (discounts classic copies purchases)
+
 def clinicPrice (base : List Nat) (used : Bool) : List Nat :=
   if used then base.zipIdx.map (fun (n, i) => if i = 1 then min n 2 else if i = 4 then min n 1 else n)
   else base
@@ -369,6 +692,26 @@ theorem levyConserves (limit held : Nat) : held - levy limit held + levy limit h
 def marketRate (rate : Nat) (eligible : Bool) := if eligible then min rate 2 else rate
 
 def merchantPoints (seat holder : Nat) := if seat = holder then 1 else 0
+
+-- specscore:formalizes feature/cities-and-knights#req:points
+-- Standard adds up the homes and the awards. This pack adds the rest for every
+-- seat that still has a home.
+def seatPoints (classic : Bool) (homes : List Nat) (revealed defence seat merchant : Nat) : Nat :=
+  let board := (homes.map (Classic.points classic)).sum
+  if board = 0 then 0 else board + revealed + defence + merchantPoints seat merchant
+
+theorem noHomeNoPoints (classic : Bool) (revealed defence seat merchant : Nat) :
+    seatPoints classic [] revealed defence seat merchant = 0 := rfl
+
+theorem metropolisIsFour : seatPoints true [3] 0 0 1 0 = 4 := by decide
+
+def showPoints : IO Unit := do
+  for classic in [false,true] do
+    for homes in [[],[1],[2],[3],[1,2,3],[3,3]] do
+      for revealed in [0,1,2] do
+        for defence in [0,1,6] do
+          for merchant in [1,2] do
+            IO.println s!"{classic} {homes} {revealed} {defence} {merchant} {seatPoints classic homes revealed defence 1 merchant}"
 
 -- specscore:formalizes feature/cities-and-knights#req:politics-cards
 def openEndpoint (degree : Nat) (occupied : Bool) := !occupied && degree == 1
@@ -440,6 +783,200 @@ def defencePoint (leaders : List Nat) : Nat :=
   | _ => 0
 
 theorem tieGivesNoPoint (a b : Nat) (rest : List Nat) : defencePoint (a :: b :: rest) = 0 := rfl
+
+-- Classic games: a tie without any strength counts too, and six points exist.
+def classicDefenders (strengths : List Nat) (threat : Nat) : List Nat :=
+  if strengths.sum < threat then []
+  else strengths.zipIdx.filterMap (fun (strength, i) =>
+    if strength = strengths.foldl max 0 then some (i+1) else none)
+
+def tokenFor (spent : Nat) (leaders : List Nat) : Nat := if spent < 6 then defencePoint leaders else 0
+
+def drawers (leaders : List Nat) : List Nat := if leaders.length < 2 then [] else leaders
+
+theorem nobodyReadyAllDraw : drawers (classicDefenders [0,0,0] 0) = [1,2,3] := by decide
+
+theorem noSeventhToken (leaders : List Nat) (spent : Nat) (h : 6 ≤ spent) : tokenFor spent leaders = 0 := by
+  rw [tokenFor, ite_eq_right (by omega)]
+
+theorem drawersGetNoPoint (spent : Nat) (leaders : List Nat) (h : 2 ≤ leaders.length) :
+    tokenFor spent leaders = 0 := by
+  match leaders, h with
+  | a :: b :: rest, _ => simp [tokenFor, tieGivesNoPoint]
+
+def showDefence : IO Unit := do
+  for a in [:3] do
+    for b in [:3] do
+      for c in [:3] do
+        for threat in [:4] do
+          for spent in [0,5,6] do
+            let leaders := classicDefenders [a,b,c] threat
+            IO.println s!"{tokenFor spent leaders} {drawers leaders}"
+
+-- Who loses a city, by seat: strength and an ordinary city to lose. A seat
+-- with metropolises or settlements only does not count.
+def losers (seats : List (Nat × Bool)) (threat : Nat) : List Nat :=
+  if threat ≤ (seats.map Prod.fst).sum then []
+  else seats.zipIdx.filterMap (fun ((strength, city), i) =>
+    if city && seats.all (fun other => !other.2 || strength ≤ other.1) then some (i+1) else none)
+
+theorem equalDefenceHolds (seats : List (Nat × Bool)) :
+    losers seats (seats.map Prod.fst).sum = [] := by simp [losers]
+
+theorem oneWeakestLoses (a b threat : Nat) (h : a < b) (attack : a + b < threat) :
+    losers [(a,true),(b,true)] threat = [1] := by
+  have low : ¬ threat ≤ a + b := by omega
+  have ab : a ≤ b := by omega
+  have ba : ¬ b ≤ a := by omega
+  simp [losers, low, ab, ba, List.zipIdx]
+
+theorem nobodyWithoutCity (a b threat : Nat) : losers [(a,false),(b,false)] threat = [] := by
+  simp [losers, List.zipIdx]
+
+def showAttacks : IO Unit := do
+  for a in [:3] do
+    for b in [:3] do
+      for c in [:3] do
+        for cityA in [false,true] do
+          for cityB in [false,true] do
+            for cityC in [false,true] do
+              for threat in [3,5,6] do
+                IO.println (losers [(a,cityA),(b,cityB),(c,cityC)] threat)
+
+-- The ship: seven steps to an attack, which sends it back to the start. The
+-- first attack brings the robber.
+def sail (steps : Nat) : Nat × Bool := if steps + 1 < 7 then (steps + 1, false) else (0, true)
+
+def voyage : Nat → Nat × Nat
+  | 0 => (0,0)
+  | n+1 => let (steps, attacks) := voyage n
+    let (next, attack) := sail steps
+    (next, attacks + if attack then 1 else 0)
+
+theorem seventhStepAttacks : voyage 6 = (6,0) ∧ voyage 7 = (0,1) ∧ voyage 14 = (0,2) := by decide
+
+theorem shipStaysOnTrack (steps : Nat) : (sail steps).1 < 7 := by
+  unfold sail
+  split <;> simp <;> omega
+
+-- One threat for each city, with or without a metropolis.
+def threat (bases : List Nat) : Nat := (bases.filter fun base => base == 2 || base == 3).length
+
+theorem metropolisCountsOnce (bases : List Nat) : threat (3 :: bases) = threat (2 :: bases) := by
+  simp [threat]
+
+def holds (power : Nat) (bases : List Nat) : Bool := threat bases ≤ power
+
+-- One grain readies one own knight outside that is not ready.
+def activate (own : Bool) (home grain : Nat) (activated : Bool) : Option Nat :=
+  if own && home == 0 && !activated && 0 < grain then some (grain - 1) else none
+
+theorem activationCostsOneGrain (own activated : Bool) (home grain left : Nat)
+    (h : activate own home grain activated = some left) : left + 1 = grain := by
+  simp [activate] at h
+  omega
+
+theorem neverActivateTwice (own : Bool) (home grain : Nat) : activate own home grain true = none := by
+  simp [activate]
+
+-- Two pieces of rank one. A promotion frees one.
+def canRecruit (basics : Nat) : Bool := basics < 2
+
+theorem recruitKeepsTwo (basics : Nat) (h : canRecruit basics = true) : basics + 1 ≤ 2 := by
+  simp [canRecruit] at h
+  omega
+
+def showKnights : IO Unit := do
+  for steps in [:7] do
+    for online in [false,true] do
+      for face in [1:7] do
+        let (next, attack) := if face > 3 then sail steps else (steps,false)
+        IO.println s!"ship {steps} {online} {face} {next} {attack} {online || attack}"
+  for a in [:4] do
+    for b in [:4] do
+      for c in [:4] do
+        for power in [1:4] do
+          IO.println s!"threat {a} {b} {c} {power} {holds power [a,b,c]}"
+  for own in [false,true] do
+    for home in [:4] do
+      for grain in [:3] do
+        for activated in [false,true] do
+          IO.println s!"activate {own} {home} {grain} {activated} {((activate own home grain activated).map toString).getD "none"}"
+  for basics in [:4] do
+    IO.println s!"recruit {basics} {canRecruit basics}"
+
+-- specscore:formalizes feature/cities-and-knights#req:displaced-knights
+-- The displaced knight stood at 0. A corner holds nothing, a piece of its owner
+-- or a rival piece, home or knight. The roads are the owner's.
+inductive Stand where
+  | free | own | rival
+
+def Stand.passes : Stand → Bool | .rival => false | _ => true
+def Stand.isFree : Stand → Bool | .free => true | _ => false
+
+def reached (corners : List (Nat × Stand)) (roads : List (Nat × Nat)) : Nat → List Nat
+  | 0 => [0]
+  | n+1 =>
+    let before := reached corners roads n
+    0 :: (corners.filter fun (v,stand) => stand.passes && (before.contains v ||
+      roads.any fun (a,b) => (a == v && before.contains b) || (b == v && before.contains a))).map Prod.fst
+
+def retreats (corners : List (Nat × Stand)) (roads : List (Nat × Nat)) : List Int :=
+  let ways := reached corners roads corners.length
+  let found := (corners.filter fun (v,stand) => stand.isFree && ways.contains v).map fun (v,_) => (v : Int)
+  if found.isEmpty then [-1] else found
+
+theorem alwaysOneChoice (corners : List (Nat × Stand)) (roads : List (Nat × Nat)) :
+    retreats corners roads ≠ [] := by
+  unfold retreats
+  simp only
+  split
+  · simp
+  · rename_i some
+    intro none
+    rw [none] at some
+    exact some rfl
+
+theorem trappedKnightLeaves (two three four : Stand) :
+    retreats [(1,.rival),(2,two),(3,three),(4,four)] [(0,1),(1,2),(2,3),(1,4)] = [-1] := by
+  cases two <;> cases three <;> cases four <;> decide
+
+theorem noRoadsNoRetreat (one two three four : Stand) :
+    retreats [(1,one),(2,two),(3,three),(4,four)] [] = [-1] := by
+  cases one <;> cases two <;> cases three <;> cases four <;> decide
+
+-- A ring leads around a rival piece.
+theorem ringGoesAround : retreats [(1,.rival),(2,.free),(3,.own),(4,.rival)]
+    [(0,1),(1,2),(2,3),(0,3),(3,4)] = [2] := by decide
+
+def showRetreats : IO Unit := do
+  let stands := [Stand.free,.own,.rival]
+  for net in [[(0,1),(1,2),(2,3),(1,4)], [(0,1),(1,2),(2,3),(0,3),(3,4)], [(0,1),(2,3),(3,4)], []] do
+    for one in stands do
+      for two in stands do
+        for three in stands do
+          for four in stands do
+            IO.println (retreats [(1,one),(2,two),(3,three),(4,four)] net)
+
+-- specscore:formalizes feature/cities-and-knights#req:lost-cities
+-- Settlement pieces on the board and cities on their side, after a city is lost.
+def loseCity (classic : Bool) (settlements lost : Nat) : Nat × Nat :=
+  if classic && 5 ≤ settlements then (settlements,lost+1) else (settlements+1,lost)
+
+theorem lossKeepsPieces (settlements lost : Nat) (h : settlements ≤ 5) :
+    (loseCity true settlements lost).1 ≤ 5 := by
+  unfold loseCity
+  split <;> simp_all <;> omega
+
+theorem earlierLoss (settlements lost : Nat) : loseCity false settlements lost = (settlements+1,lost) := by
+  simp [loseCity]
+
+def showLostCities : IO Unit := do
+  for classic in [false,true] do
+    for settlements in [:6] do
+      for lost in [:4] do
+        let after := loseCity classic settlements lost
+        IO.println s!"{classic} {settlements} {lost} {after.1} {after.2}"
 
 def timingName : Timing → String
   | .beforeRoll => "before-roll" | .action => "action" | .onDraw => "on-draw"
@@ -719,7 +1256,7 @@ private def resolve (c : Json) (phase : String) (actor p : Nat) : Json :=
   let b := idx selected 2
   let info := choice c
   let left := nat info
-  if selected == pass && phase != "harbor-reply" then obj [] else
+  if (selected == pass && phase != "harbor-reply") || (selected == move "later" && phase == "harbor") then obj [] else
   match phase with
   | "white" => next "red" p a
   | "red" => effects [["dice",info,a]]
@@ -830,12 +1367,30 @@ end CardTrace
 def main (args : List String) : IO Unit := do
   if let ["progress-traces", path] := args then
     return ← CardTrace.run path
+  if args == ["points"] then
+    return ← Progress.showPoints
   if args == ["progress-events"] then
     return ← Progress.showCardEvents
   if args == ["progress-catalog"] then
     return ← Progress.showCatalog
+  if args == ["knights"] then
+    return ← Progress.showKnights
+  if args == ["defence"] then
+    return ← Progress.showDefence
+  if args == ["discounts"] then
+    return ← Progress.showDiscounts
+  if args == ["attacks"] then
+    return ← Progress.showAttacks
+  if args == ["retreats"] then
+    return ← Progress.showRetreats
+  if args == ["lost-cities"] then
+    return ← Progress.showLostCities
   if args == ["progress"] then
     return ← Progress.showConformance
+  if args == ["classic"] then
+    return ← Classic.showRules
+  if args == ["classic-turns"] then
+    return ← Classic.showTurns
   if args == ["walls"] then
     return ← showWalls
   if args == ["terrain"] then

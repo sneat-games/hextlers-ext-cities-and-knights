@@ -4,7 +4,11 @@ The source repository for the `cities-and-knights` extension to [Hextlers](https
 
 Place a level-one knight at a free corner on your roads, promote it one step at a time or improve a settlement to a city and then a metropolis. A development emits a single event. This pack also supplies the knight and habitation capabilities for [Conquestor](https://github.com/sneat-games/hextlers-ext-conquestor).
 
+Cities & Knights revision 9 plays the [metropolis race](spec/features/cities-and-knights/README.md#req-metropolis) and the [abilities of level three](spec/features/cities-and-knights/README.md#req-level-three) in classic games. The first player at level four of a track puts its metropolis on a city for free, and a rival who reaches level five first takes it. Improvements give no resources unless the host keeps the bonus cards. Earlier games keep the paid metropolis and the rewards described below.
+
 Cities & Knights revision 8 keeps [knights at home](spec/features/cities-and-knights/README.md#req-knights-at-home) ready. A knight inside a settlement, city or metropolis defends against the barbarians without grain and stays ready after the attack. Only Conquestor lets knights enter a home. A knight outside still needs one grain for each defence.
+
+In classic games a knight can be displaced by a stronger one. Its owner then [moves it](spec/features/cities-and-knights/README.md#req-displaced-knights) along their own roads, or takes it back into their supply when no corner is free.
 
 Cities & Knights revision 6 recognises the desert wherever it lands. It has no guild and pays no resource or commodity. With Iron World and Standard pack revision 13, each adjacent city or metropolis collects two iron on a seven before anyone checks hand limits. Standard pays the first iron, then this pack adds the second.
 

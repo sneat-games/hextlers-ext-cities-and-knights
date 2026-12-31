@@ -642,6 +642,51 @@ check()
 `)
 }
 
+// specscore:verifies feature/cities-and-knights#ac:lost-cities
+func TestLostCities(t *testing.T) {
+	compareModel(t, "lost-cities", 48, progressFixture+`
+def lose(classic, settlements, lost):
+    s = fixture()
+    if classic:
+        s["classic"] = True
+    s["sites"] = [[1,1,[]] for _ in range(settlements+lost)] + [[1,2,[[10,2]]],[2,1,[]],[2,1,[]]]
+    s["walls"] = [0]*len(s["sites"])
+    if lost:
+        s["lostCities"] = list(range(settlements,settlements+lost))
+    v = settlements+lost
+    s["walls"][v] = 1
+    progress_pending(s,"pillage",1,None)
+    s["menu"] = [["progress-pillage",v]]
+    choose(s,["progress-pillage",v])
+    equal([s["sites"][v],s["walls"][v]],[[1,1,[[10,2]]],0])
+    marked = s.get("lostCities",[])
+    if not classic and not lost:
+        equal("lostCities" in s,False)
+    equal(marked[:lost],list(range(settlements,settlements+lost)))
+    return "%s %d %d %d %d" % (str(classic).lower(),settlements,lost,settlements+lost+1-len(marked),len(marked))
+def several():
+    # Two seats lose cities on lower and higher corners. The list stays sorted,
+    # and a city on its side is no target of the next attack.
+    s = fixture()
+    s["classic"] = True
+    s["sites"] = [[1,2,[]],[2,2,[]],[1,1,[]],[1,1,[]],[1,1,[]],[1,1,[]],[1,1,[]],[1,2,[]],[2,1,[]],[2,1,[]],[2,1,[]],[2,1,[]],[2,1,[]],[3,1,[]]]
+    s["walls"] = [0]*len(s["sites"])
+    s["barbarians"] = 6
+    call(s,"roll",[6,1,5])
+    equal([s["p"],s["progressPhase"],s["menu"]],[1,"pillage",[["progress-pillage",0],["progress-pillage",7]]])
+    choose(s,["progress-pillage",7])
+    choose(s,["progress-pillage",1])
+    equal(s["lostCities"],[1,7])
+    s["barbarians"] = 6
+    call(s,"roll",[6,1,5])
+    equal([s["p"],s["menu"]],[1,[["progress-pillage",0]]])
+    choose(s,["progress-pillage",0])
+    equal([s["lostCities"],s["p"],s["progressPhase"]],[[0,1,7],1,""])
+several()
+rows = [lose(classic,n,lost) for classic in [False,True] for n in range(6) for lost in range(4)]
+`)
+}
+
 // specscore:verifies feature/cities-and-knights#ac:knights-at-home
 func TestKnightsAtHome(t *testing.T) {
 	evaluate(t, progressFixture+`
