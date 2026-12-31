@@ -30,7 +30,7 @@ Cities & Knights revision 7 implements 25 progress cards across three 18-card de
 
 ## Verify a trusted checkout
 
-Use Go 1.27.3, Lean 4.36.0, Specs Core CLI 0.68.1 and Python 3.10 or later. Give the check a clean Hextlers checkout at [the exact host commit](https://github.com/sneat-games/hextlers-go/tree/df98adfd390d9d9b231ffdfb16336c6422f20439). The first run may download Go dependencies.
+Use Go 1.27.3, Lean 4.36.0, Specs Core CLI 0.68.1 and Python 3.10 or later. Give the check a clean Hextlers checkout at [the exact host commit](https://github.com/sneat-games/hextlers-go/tree/9744e606deedc26f2b119c206355444663154c57). The first run may download Go dependencies.
 
 ```sh
 python3 scripts/check.py /path/to/hextlers
@@ -46,11 +46,11 @@ Run the [paired trace check](scripts/check_paired.py) from a trusted checkout. S
 
 | Trace input | Validated commit | Checkout path at that commit |
 | --- | --- | --- |
-| Hextlers module for standalone evaluation | `df98adfd390d9d9b231ffdfb16336c6422f20439` | Module root |
-| Hextlers module for scoped evaluation | `df98adfd390d9d9b231ffdfb16336c6422f20439` | Module root |
-| Standard provider | `213ee04a97dff52c4d7d8717dfe8067b0271d4b0` | `pack/standard.star` |
-| Scout provider | `8790a8b4e059a7728196ad624d0e5cf6665efd6f` | `pack/choose.star` |
-| Iron World bundled source from the pinned Hextlers host | `df98adfd390d9d9b231ffdfb16336c6422f20439` | `packs/iron-world/iron.star` |
+| Hextlers module for standalone evaluation | `9744e606deedc26f2b119c206355444663154c57` | Module root |
+| Hextlers module for scoped evaluation | `9744e606deedc26f2b119c206355444663154c57` | Module root |
+| Standard provider | `3f02f845e52075ab0e24f5c5f45ad5f10d15d8b4` | `pack/standard.star` |
+| Scout provider | `8bbc6c38a2d43ddb522425389b8059d3dc9652aa` | `pack/choose.star` |
+| Iron World bundled source from the pinned Hextlers host | `9744e606deedc26f2b119c206355444663154c57` | `packs/iron-world/iron.star` |
 
 Use `git archive` on the same pinned public engine commit to create the second input in a temporary directory. Replace the three files in its `packs/cities-and-knights` directory with the files from this extension's `pack` directory. Export the three Starlark inputs with `git show <commit>:<checkout-path>`, then pass those exact files to the check.
 
@@ -68,4 +68,4 @@ Update the requirement, manifest revision, proofs, policy and counterexamples to
 
 ## Review evidence
 
-[First review](https://github.com/sneat-games/hextlers-ext-cities-and-knights/commit/c71d4265555ee2c6c0f2bc03a8cc097ebbcf4819#commitcomment-217291708) and [verification](https://github.com/sneat-games/hextlers-ext-cities-and-knights/commit/57cd0f88c22231b9dc7218122c209d586b79f2b8#commitcomment-217291795) by Claude Opus 5.6 on 2026-12-26. Fixed the host pin mismatch, enforced ancestry and checked literal moves and refusal counts. Follow-up checks verify every decision, invalid input and the metric name against an exported host commit. Full host safety, metrics and citation probes live in [the pinned host suite](https://github.com/sneat-games/hextlers-go/blob/df98adfd390d9d9b231ffdfb16336c6422f20439/scripts/check.sh). The CI workflow retains the host’s exact action SHAs. Version labels are omitted to avoid unverified mappings.
+[First review](https://github.com/sneat-games/hextlers-ext-cities-and-knights/commit/c71d4265555ee2c6c0f2bc03a8cc097ebbcf4819#commitcomment-217291708) and [verification](https://github.com/sneat-games/hextlers-ext-cities-and-knights/commit/57cd0f88c22231b9dc7218122c209d586b79f2b8#commitcomment-217291795) by Claude Opus 5.6 on 2026-12-26. Fixed the host pin mismatch, enforced ancestry and checked literal moves and refusal counts. Follow-up checks verify every decision, invalid input and the metric name against an exported host commit. Full host safety, metrics and citation probes live in [the pinned host suite](https://github.com/sneat-games/hextlers-go/blob/9744e606deedc26f2b119c206355444663154c57/scripts/check.sh). The CI workflow retains the host’s exact action SHAs. Version labels are omitted to avoid unverified mappings.
