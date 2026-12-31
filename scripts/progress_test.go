@@ -93,7 +93,7 @@ rows = ["|".join([str(x) for x in card]) for card in city_progress(None, "catalo
 // specscore:verifies feature/cities-and-knights#ac:progress-decks
 // specscore:verifies feature/cities-and-knights#ac:defence-progress
 func TestProgressModel(t *testing.T) {
-	compareModel(t, "progress", 644, progressFixture+`
+	compareModel(t, "progress", 668, progressFixture+`
 def row(items):
     return " ".join([str(item).lower() for item in items])
 
@@ -148,6 +148,20 @@ def compare():
                 leader = points.index(1) if 1 in points else 0
                 leaders = [leader] if leader else [p for phase,p,_ in s["progress"]["queue"] if phase == "reward"]
                 rows.append(row(["defence",a,b,threat,leaders,leader]))
+    for home in range(4):
+        for rank in range(1,4):
+            for activated in [False,True]:
+                s = fixture()
+                s["score"] = [0,1,1]
+                s["sites"] = [[1,home,[[10,rank]]]] + [[2,2,[]]]*rank
+                s["progress"]["active"] = {"10":True} if activated else {}
+                ready = knight_ready(s,0,10)
+                s["barbarians"] = 6
+                strength = progress_total([n for v,kid,n in progress_units(s,1) if knight_ready(s,v,kid)])
+                progress_attack(s)
+                # The rank matches the cities of seat two, unless this home is one more.
+                equal(s["progress"]["defence"][1],int(ready and home < 2))
+                rows.append(row(["knight",home,rank,activated,ready,strength,knight_ready(s,0,10)]))
     for kind in range(7):
         for pip in range(13):
             rows.append(row(["number",kind,pip,progress_eligible_number(-1 if kind == 6 else kind,pip)]))
@@ -621,6 +635,68 @@ def check():
     s["barbarians"] = 6
     call(s,"roll",[2,2,6])
     equal([s["robberOnline"],s["robber"]],[True,-1])
+check()
+`)
+}
+
+// specscore:verifies feature/cities-and-knights#ac:knights-at-home
+func TestKnightsAtHome(t *testing.T) {
+	evaluate(t, progressFixture+`
+def guarded():
+    # Seat one has knight 10 inside the settlement at 3 and 31 outside at 8.
+    s = fixture()
+    s["sites"][3] = [1,1,[[10,2]]]
+    s["sites"][8] = [1,0,[[31,1]]]
+    s["bank"][1][4] = 2
+    return s
+
+def check():
+    s = guarded()
+    # Nobody pays grain for the knight at home.
+    equal([m for m in city_offers(s) if m[0] == "activate"],[["activate",8,31]])
+    equal([city_permit(s,["activate",3,10]),city_permit(s,["activate",8,31])],[False,True])
+    play(s,"mustering-call")
+    equal(s["progress"]["active"],{"31":True})
+    equal([knight_ready(s,3,10),knight_ready(s,8,31)],[True,True])
+
+    # The attack ends the paid readiness only. Both ranks count before it.
+    for seat in [2,3]:
+        for site in s["sites"]:
+            if site[0] == seat:
+                site[2] = []
+    s["sites"][0][1],s["sites"][1],s["sites"][4],s["sites"][6] = 2,[1,3,[]],[2,2,[]],[3,1,[]]
+    s["barbarians"] = 6
+    progress_attack(s)
+    equal([s["progress"]["defence"],s["progress"]["active"]],[[0,1,0,0],{}])
+    equal([knight_ready(s,3,10),knight_ready(s,8,31)],[True,False])
+
+    # A paid knight gives up its readiness at the door and leaves inactive.
+    s = guarded()
+    s["progress"]["active"] = {"31":True}
+    s["sites"][8],s["sites"][3] = [0,0,[]],[1,2,[[10,2],[31,1]]]
+    call(s,"applied",["move",8,3,31])
+    equal([s["progress"]["active"],knight_ready(s,3,31)],[{},True])
+    s["sites"][3][2],s["sites"][8] = [[10,2]],[1,0,[[31,1]]]
+    call(s,"applied",["move",3,8,31])
+    equal(knight_ready(s,8,31),False)
+
+    # Two knights stay when the barbarians turn their city into a settlement.
+    s = guarded()
+    s["sites"][3] = [1,2,[[10,2],[31,1]]]
+    s["sites"][8] = [0,0,[]]
+    progress_pending(s,"pillage",1,None)
+    s["menu"] = [["progress-pillage",3]]
+    choose(s,["progress-pillage",3])
+    equal(s["sites"][3],[1,1,[[10,2],[31,1]]])
+
+    # A card that takes a knight out of a home takes it out inactive.
+    s = guarded()
+    s["sites"][5] = [2,1,[[20,2]]]
+    play(s,"pledge-levy")
+    choose(s,["progress-seat",2])
+    choose(s,["progress-knight",5,20])
+    choose(s,["progress-replace",2,2])
+    equal([s["sites"][5],s["sites"][2][0],s["progress"]["active"]],[[2,1,[]],1,{}])
 check()
 `)
 }

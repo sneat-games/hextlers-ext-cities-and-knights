@@ -104,7 +104,7 @@ def city_offers(s):
              if level < len(s["cityRules"]["price"])]
     moves.extend([["wall", i] for i in range(len(s["sites"])) if can_wall(s,i)])
     if "progress" in s and s["bank"][p][4] > 0:
-        moves.extend([["activate", v, kid] for v, kid, _ in progress_units(s, p) if not progress_ready(s, kid)])
+        moves.extend([["activate", v, kid] for v, kid, _ in progress_units(s, p) if not knight_ready(s, v, kid)])
     return moves
 
 def improvement_price(s, target):
@@ -118,8 +118,8 @@ def city_permit(s, m):
         return len(m) == 2 and can_wall(s,m[1])
     if m[0] == "activate":
         return ("progress" in s and len(m) == 3 and type(m[1]) == "int" and type(m[2]) == "int" and
-                s["bank"][p][4] > 0 and not progress_ready(s, m[2]) and
-                any([v == m[1] and kid == m[2] for v, kid, _ in progress_units(s, p)]))
+                s["bank"][p][4] > 0 and
+                any([v == m[1] and kid == m[2] and not knight_ready(s, v, kid) for v, kid, _ in progress_units(s, p)]))
     if "progress" in s and m[0] == "promote":
         return len(m) == 3 and progress_promote(s, p, m[1], m[2])
     if "progress" in s and m[0] == "recruit":
@@ -393,6 +393,17 @@ def progress_ready(s, kid):
     return s["progress"]["active"].get(str(kid), False)
 
 
+# specscore:implements feature/cities-and-knights#req:knights-at-home
+# A home keeps its knights ready. Grain readies only a knight outside, and
+# that knight loses its readiness at the door. It leaves as inactive.
+def ready_at(home, activated):
+    return home > 0 or activated
+
+
+def knight_ready(s, v, kid):
+    return ready_at(s["sites"][v][1], progress_ready(s, kid))
+
+
 def progress_promote(s, p, v, kid):
     units = progress_units(s, p)
     for site, i, rank in units:
@@ -409,8 +420,8 @@ def progress_applied(s, move):
     elif move[0] == "promote":
         s["progress"]["promoted"].append(move[2])
     state = s["progress"]
-    live = {str(kid): True for p in range(1, len(s["score"])) for _, kid, _ in progress_units(s, p)}
-    state["active"] = {key: True for key in state["active"] if key in live}
+    outside = {str(kid): True for p in range(1, len(s["score"])) for v, kid, _ in progress_units(s, p) if not s["sites"][v][1]}
+    state["active"] = {key: True for key in state["active"] if key in outside}
 
 
 def progress_roads(s, p):
@@ -495,7 +506,7 @@ def progress_attack(s):
             s["robber"] = desert[0]
     threat = len([base for _, base, _ in s["sites"] if base in (2, 3)])
     state, p = s["progress"], s["p"]
-    strengths = {seat: progress_total([rank for _, kid, rank in progress_units(s, seat) if progress_ready(s, kid)])
+    strengths = {seat: progress_total([rank for v, kid, rank in progress_units(s, seat) if knight_ready(s, v, kid)])
                  for seat in progress_seats(s, p) if s["score"][seat] > 0}
     state["active"] = {}
     if progress_total(strengths.values()) >= threat:
@@ -879,7 +890,7 @@ def progress_card_start(card, actor, read):
         return {"effects":[["gain", actor, kind, min(2 * len(tiles), read("server:resource-supply"))]]}
     if card == "mustering-call":
         s = {"sites":read("public:sites")}
-        return {"effects":[["ready", kid] for _, kid, _ in progress_units(s, actor)]}
+        return {"effects":[["ready", kid] for v, kid, _ in progress_units(s, actor) if not s["sites"][v][1]]}
     if card in ("seizure-order", "tribute-feast"):
         phase = "seizure" if card == "seizure-order" else "tribute"
         scores, totals = read("public:scores"), read("public:cities-and-knights.hand-totals")

@@ -159,20 +159,30 @@ Tithe Audit asks for resources and commodities of the one selected opponent. Qui
 | Card | Copies | Resolution |
 | --- | ---: | --- |
 | Right of Way | 2 | Remove a road whose owner has no other road, building or knight at one of its endpoints. Other owners' pieces do not affect that test. Return it to its owner's stock. The active owner may immediately build one legal road at no cost. |
-| Mustering Call | 2 | Activate all the player's inactive knights without paying grain. |
+| Mustering Call | 2 | Activate all the player's inactive knights without paying grain. Knights at home are ready already. |
 | Quiet Inquiry | 3 | Choose another living player, inspect their unrevealed progress hand and optionally take one card. Revealed points cannot be picked. |
-| Border Writ | 2 | Displace an opposing knight at the end of one of the player's roads without committing a knight. Its owner chooses an empty retreat site along their own roads. Leave it active if it retreats and remove it when it cannot. |
+| Border Writ | 2 | Displace an opposing knight at the end of one of the player's roads without committing a knight. Its owner chooses an empty retreat site along their own roads. Leave it active if it retreats and remove it when it cannot. A knight displaced from a home retreats inactive. |
 | Seizure Order | 2 | Every living opponent at or above the player's score discards half their resources and commodities, rounded down, through their own choices. Skip opponents with a zero debt. |
 | Roving Levy | 2 | After the first attack, move the robber and take one random ordinary card from every eligible opposing owner bordering its new tile. Each owner contributes at most one card. |
-| Pledge Levy | 2 | Select a living opponent with a knight. They choose a knight to remove. The player may recruit into a legal vacancy at or below the removed rank, within stock, inheriting its readiness. This replacement can reach the top rank without the ordinary improvement prerequisite. |
+| Pledge Levy | 2 | Select a living opponent with a knight. They choose a knight to remove. The player may recruit into a legal vacancy at or below the removed rank, within stock, inheriting the readiness that grain or Mustering Call gave it. This replacement can reach the top rank without the ordinary improvement prerequisite. |
 | Civic Charter | 1 | Reveal on draw for one point. |
 | Tribute Feast | 2 | Each higher-scoring opponent chooses two ordinary cards to transfer to the player, or the one card they hold. Skip empty hands. |
 
 Seizure and Tribute handoffs depend on the public combined hand total. Keep the matching opponent's card types and surrender options private to them.
 
+#### REQ: knights-at-home
+
+A knight inside a settlement, city or metropolis is always ready. It costs no grain, there is no command to ready it, and an attack does not make it inactive. It adds its rank to the defence like any ready knight.
+
+This readiness belongs to the home. A knight that enters gives up the readiness it paid for. A knight that leaves, by a move, a card or the loss of the home, is inactive. For example, ready a knight for one grain, move it into a city and let it defend against two attacks for free. When it moves out again, it needs another grain.
+
+Only [Conquestor](https://github.com/sneat-games/hextlers-ext-conquestor) lets knights enter a home. Without it every knight stands at a corner, and the defence depends on rank and paid readiness alone, never on which corner.
+
+A knight protects no terrain, inside a home or outside. Only buildings decide what a tile pays, where a farm stands and whom the robber takes from.
+
 #### REQ: defence-progress
 
-The last three event faces each advance the attack track one step. The seventh advance resolves an attack and resets the track. The first attack introduces the robber on the desert. Each standing city or metropolis adds one threat. Ready knights contribute their rank, then become inactive after attack resolution. Activation costs one grain per knight outside Mustering Call. Promotion retains readiness, can occur once per knight per turn and requires unused stock at the higher rank. Ordinary top-rank promotion requires Politics level three.
+The last three event faces each advance the attack track one step. The seventh advance resolves an attack and resets the track. The first attack introduces the robber on the desert. Each standing city or metropolis adds one threat. Ready knights contribute their rank, then become inactive after attack resolution, except [at home](#req-knights-at-home). Activation costs one grain per knight outside Mustering Call. Promotion retains readiness, can occur once per knight per turn and requires unused stock at the higher rank. Ordinary top-rank promotion requires Politics level three.
 
 Equal or greater defence succeeds. If the unique leading contributor is positive, grant them one public defence point. If positive leaders tie, offer each one deck choice in clockwise order from the roller and apply the normal progress draw and cap rules. On defeat, each seat with the least defence among seats with vulnerable cities chooses one such city to downgrade, losing its wall. Metropolises are protected. A normal seven moves the robber after eligible ordinary discards once the first attack has happened. On an island without a desert, that enables the first move from off board. Choose one bordering opposing owner to steal from, if any. The chosen tile produces no resources or goods until the robber moves.
 
@@ -189,6 +199,10 @@ Exercise each card's effect in the interpreter, including impossible effects and
 For every card, start a legal placed match, purchase the relevant improvement and earn that card by the authority's draw or reveal. Supply the observed pre-state, command and scoped data to an independent Lean model. Compare its legal choices in order, next decision seat, effects, events and metrics with the scoped Starlark responses. Verify the resulting authority state against the modeled changes and compare full-state checkpoints in the two runners during replay. Exercise full and empty Quayside replies, wrong-time or unowned play, unavailable choices and out-of-range theft. Reject deliberate wrong-responder and discarded-iron price changes.
 
 Complete actual placement on standard and Iron World geometry, swap distinct probability counts and verify the corresponding odds on every tile. Mutating the policy to preserve old odds must fail. Verify shared endpoints, a trapped knight without a retreat, a top-rank replacement with readiness intact and zero-debt skips. Compare eligible numbers, open endpoints and both debts with Lean.
+
+### AC: knights-at-home
+
+**Given** homes at levels zero through three, three ranks and both states of paid readiness, **when** an attack resolves, **then** Lean and Starlark agree on readiness before it, on strength and on readiness after it. Prove that a knight at home stays ready after an attack, that a knight outside does not, and that without knights at home the strength never depends on a corner. Refuse grain for a knight at home. Mustering Call skips it. Check the way in, the way out, a card that takes the knight out and a city with two knights that becomes a settlement.
 
 ### AC: defence-progress
 

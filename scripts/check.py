@@ -76,7 +76,7 @@ def verify(work, host):
         shutil.copy(ROOT / "scripts" / test, work)
     run("go", "test", "-count=1", *tests, cwd=work)
     print("28 terrain, 2056 economy, 2592 event and 128 wall comparisons, six proofs and 2–4 seat examples passed")
-    print("25 catalog rows and 644 progress comparisons, all card effects, placed odds, defence, deck conservation and refusals passed")
+    print("25 catalog rows and 668 progress comparisons, all card effects, placed odds, defence, deck conservation and refusals passed")
     cli = work / "hextler"
 
     def compile_cli():

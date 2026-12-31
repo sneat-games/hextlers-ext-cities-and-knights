@@ -2,7 +2,9 @@
 
 The source repository for the `cities-and-knights` extension to [Hextlers](https://github.com/sneat-games/hextlers). The working title may change before release. This is a trusted, early rule experiment. No marketplace listing or playability claim.
 
-Place a level-one knight on a vacant site you control, promote it one step at a time or improve a settlement to a city and then a metropolis. A development emits a single event. This pack also supplies the knight and habitation capabilities for [Conquestor](https://github.com/sneat-games/hextlers-ext-conquestor).
+Place a level-one knight at a free corner on your roads, promote it one step at a time or improve a settlement to a city and then a metropolis. A development emits a single event. This pack also supplies the knight and habitation capabilities for [Conquestor](https://github.com/sneat-games/hextlers-ext-conquestor).
+
+Cities & Knights revision 8 keeps [knights at home](spec/features/cities-and-knights/README.md#req-knights-at-home) ready. A knight inside a settlement, city or metropolis defends against the barbarians without grain and stays ready after the attack. Only Conquestor lets knights enter a home. A knight outside still needs one grain for each defence.
 
 Cities & Knights revision 6 recognises the desert wherever it lands. It has no guild and pays no resource or commodity. With Iron World and Standard pack revision 13, each adjacent city or metropolis collects two iron on a seven before anyone checks hand limits. Standard pays the first iron, then this pack adds the second.
 
@@ -34,7 +36,7 @@ The check exports the exact host commit into a temporary directory, substitutes 
 
 For terrain production the check adds 28 comparisons of guilds and complete hand changes, audits the Lean proofs for desert and productive terrain and tests legacy boards. For events, the same check compares 2,592 recipient lists and resulting hands, audits three Lean proofs, checks invalid dice and tests clockwise order for every active seat at two to four players. The game host owns the random draws and the pre-roll decision.
 
-The [progress suite](scripts/progress_test.go) checks the manifest against all 25 modeled card definitions, compares 644 cases with Lean, and plays every action card through its effect. The suite compares draw, supply, promotion, theft, defence, tile eligibility, road endpoints and card debts. It verifies tile odds on placed boards with and without Iron World, and checks that two decks with the same counts yield different cards when their return order differs after serialization and restore. Mutations to the red-die threshold and the paired odds swap must fail. The host supplies setup permutations and bounded theft samples through the immutable match profile.
+The [progress suite](scripts/progress_test.go) checks the manifest against all 25 modeled card definitions, compares 668 cases with Lean, and plays every action card through its effect. The suite compares draw, supply, promotion, theft, defence, tile eligibility, road endpoints and card debts. It verifies tile odds on placed boards with and without Iron World, and checks that two decks with the same counts yield different cards when their return order differs after serialization and restore. Mutations to the red-die threshold and the paired odds swap must fail. The host supplies setup permutations and bounded theft samples through the immutable match profile.
 
 Run the [paired trace check](scripts/check_paired.py) from a trusted checkout. Supply a clean checkout of the pinned public engine, a disposable export of that same commit with this exact pack in `packs/cities-and-knights`, and the reviewed Standard, Scout and Iron World Starlark files.
 
