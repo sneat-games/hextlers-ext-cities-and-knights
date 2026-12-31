@@ -71,12 +71,13 @@ def verify(work, host):
     shutil.copytree(PACK, destination)
     # New companion hooks are tested in the pinned module with the same
     # interpreter as the real CLI. The host checkout is never executed.
-    tests = ["city_test.go", "progress_test.go"]
+    tests = ["city_test.go", "progress_test.go", "knights_test.go", "levels_test.go"]
     for test in tests:
         shutil.copy(ROOT / "scripts" / test, work)
     run("go", "test", "-count=1", *tests, cwd=work)
-    print("28 terrain, 2056 economy, 2592 event and 128 wall comparisons, six proofs and 2–4 seat examples passed")
-    print("25 catalog rows and 668 progress comparisons, all card effects, placed odds, defence, deck conservation and refusals passed")
+    print("28 terrain, 2056 economy, 2592 event and 128 wall comparisons, eight proofs and 2–4 seat examples passed")
+    print("25 catalog rows, 668 progress and 48 lost city comparisons, all card effects, placed odds, defence, deck conservation and refusals passed")
+    print("1075 classic comparisons, the metropolis race, level-three abilities and barter offers passed")
     cli = work / "hextler"
 
     def compile_cli():

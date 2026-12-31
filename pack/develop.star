@@ -24,6 +24,54 @@ CITY_RULES = {
     "unlock": 2,
 }
 
+# specscore:implements feature/cities-and-knights#req:metropolis
+# Classic games pay nothing for an improvement by default and sell no metropolis.
+# No track has a level six, so the old paid upgrade stays locked.
+CLASSIC_CITY_RULES = {
+    "price": [1, 2, 3, 4, 5],
+    "reward": [[0, 0], [0, 0], [0, 0]],
+    "unlock": 6,
+}
+TITLE_LEVEL = 4
+LAST_LEVEL = 5
+ABILITY_LEVEL = 3
+
+# Standard sets this switch before city_setup. Older games lack it.
+def classic(s):
+    return s.get("classic", False)
+
+def improvement_rewards(classic_game, bonus):
+    return CITY_RULES["reward"] if bonus or not classic_game else CLASSIC_CITY_RULES["reward"]
+
+# "keep" and "none" leave the metropolis where it is. "claim" places it.
+def title_result(target, holds, holder_level, free):
+    if target < TITLE_LEVEL:
+        return "none"
+    if holds:
+        return "keep"
+    if not free:
+        return "blocked"
+    if not holder_level or (target == LAST_LEVEL and holder_level < LAST_LEVEL):
+        return "claim"
+    return "none"
+
+def title_holder(s, track):
+    site = s["metropolises"][track]
+    return s["sites"][site][0] if site >= 0 else 0
+
+def title_hosts(s, p):
+    return [i for i, (owner, base, _) in enumerate(s["sites"]) if owner == p and base == 2]
+
+def improvement_title(s, track, target):
+    p, holder = s["p"], title_holder(s, track)
+    return title_result(target, holder == p, s["levels"][holder][track] if holder else 0, bool(title_hosts(s, p)))
+
+def place_title(s, track, site):
+    before = s["metropolises"][track]
+    if before >= 0:
+        s["sites"][before][1] = 2
+    s["sites"][site][1], s["metropolises"][track] = 3, site
+
 # Standard's six resource slots are wood, stone, brick, iron, grain, wool.
 # Guild -1 means no commodity. Only terrain -1 (desert) pays nothing.
 TERRAIN_GUILDS = {-1: -1, 0: 0, 1: 1, 2: -1, 3: -1, 4: -1, 5: 2}
@@ -33,6 +81,10 @@ def city_setup(s):
     if "cost" in s:
         s["cost"]["wall"] = WALL_PRICE[:]
     s["cityRules"] = CITY_RULES
+    if classic(s):
+        # The host can keep the rewards with the start option for bonus cards.
+        s["cityRules"] = dict(CLASSIC_CITY_RULES, reward=improvement_rewards(True, s.get("bonusCards", False)))
+        s["metropolises"] = [-1, -1, -1]
     s["goods"] = [[]] + [[0, 0, 0] for _ in s["bank"][1:]]
     s["levels"] = [[]] + [[0, 0, 0] for _ in s["bank"][1:]]
     if len(s["bank"][1]) == 6 and s.get("terrain"):
@@ -85,6 +137,8 @@ def city_reconcile(s):
     for i, (owner,base,_) in enumerate(s["sites"]):
         if s["walls"][i] != owner or base not in (2,3):
             s["walls"][i] = 0
+    if classic(s):
+        s["metropolises"] = [v if v >= 0 and s["sites"][v][1] == 3 else -1 for v in s["metropolises"]]
 
 def can_wall(s, i):
     p = s["p"]
@@ -100,15 +154,22 @@ def wall_site(s, i):
 def city_offers(s):
     p = s["p"]
     levels = s["levels"][p]
-    moves = [["improve", j, level + 1] for j, level in enumerate(levels)
-             if level < len(s["cityRules"]["price"])]
+    moves = []
+    for j, level in enumerate(levels):
+        if level < len(s["cityRules"]["price"]):
+            result = improvement_title(s, j, level + 1) if classic(s) else "none"
+            if result == "claim":
+                # The buyer names the city that receives the metropolis.
+                moves.extend([["improve", j, level + 1, v] for v in title_hosts(s, p)])
+            elif result != "blocked":
+                moves.append(["improve", j, level + 1])
     moves.extend([["wall", i] for i in range(len(s["sites"])) if can_wall(s,i)])
     if "progress" in s and s["bank"][p][4] > 0:
         moves.extend([["activate", v, kid] for v, kid, _ in progress_units(s, p) if not knight_ready(s, v, kid)])
     return moves
 
 def improvement_price(s, target):
-    return max(0, s["cityRules"]["price"][target - 1] - s.get("progress", {}).get("crane", 0))
+    return max(0, s["cityRules"]["price"][target - 1] - min(1, s.get("progress", {}).get("crane", 0)))
 
 def city_permit(s, m):
     if not m:
@@ -125,10 +186,10 @@ def city_permit(s, m):
     if "progress" in s and m[0] == "recruit":
         return len([rank for _, _, rank in progress_units(s, p) if rank == 1]) < 2
     if m[0] == "metropolis":
-        return max(s["levels"][s["p"]]) >= s["cityRules"]["unlock"]
+        return not classic(s) and max(s["levels"][s["p"]]) >= s["cityRules"]["unlock"]
     if m[0] != "improve":
         return True
-    if len(m) != 3 or type(m[1]) != "int" or type(m[2]) != "int":
+    if len(m) not in ((3, 4) if classic(s) else (3,)) or any([type(n) != "int" for n in m[1:]]):
         return False
     p, j, target = s["p"], m[1], m[2]
     prices = s["cityRules"]["price"]
@@ -136,6 +197,10 @@ def city_permit(s, m):
         return False
     if target != s["levels"][p][j] + 1 or s["goods"][p][j] < improvement_price(s, target):
         return False
+    if classic(s):
+        result = improvement_title(s, j, target)
+        if result == "blocked" or (result == "claim") != (len(m) == 4) or (len(m) == 4 and m[3] not in title_hosts(s, p)):
+            return False
     return any([owner == p and base in (2, 3) for owner, base, _ in s["sites"]])
 
 def city_apply(s, m):
@@ -157,10 +222,13 @@ def city_apply(s, m):
     rules = s["cityRules"]
     s["goods"][p][j] -= improvement_price(s, target)
     if "progress" in s:
-        s["progress"]["crane"] = 0
+        # One purchase uses one card. Released games never held a second.
+        s["progress"]["crane"] = max(0, s["progress"]["crane"] - 1)
     s["levels"][p][j] = target
+    if len(m) == 4:
+        place_title(s, j, m[3])
     for i, amount in enumerate(rules["reward"][j]):
-        s["bank"][p][i] += amount
+        s["bank"][p][i] += min(amount, progress_supply_left(s, i)) if classic(s) else amount
 
 # specscore:implements feature/cities-and-knights#req:progress-decks
 PROGRESS_DECKS = ["science", "politics", "commerce"]
@@ -195,6 +263,9 @@ PROGRESS_BY_ID = {card[0]: card for card in PROGRESS_CATALOG}
 PROGRESS_TYPES = [[card[0] for card in PROGRESS_CATALOG if card[2] == deck] for deck in PROGRESS_DECKS]
 PROGRESS_CAP = 4
 PROGRESS_SUPPLY = 19
+DEFENCE_TOKENS = 6
+SETTLEMENT_PIECES = 5
+COMMODITY_SUPPLY = 12
 
 
 def progress_deck(card):
@@ -273,8 +344,22 @@ def progress_eligible(score, level, red):
 
 def progress_plays(s, timing):
     hand = s["progress"]["hands"][s["p"]]
+    # Finish the offers of one barter before the next copy starts over.
     return [["progress-play", card] for card in {card: True for card in hand}
-            if PROGRESS_BY_ID[card][4] == timing and (card != "roving-levy" or s["robberOnline"])]
+            if PROGRESS_BY_ID[card][4] == timing and (card != "roving-levy" or s["robberOnline"]) and
+            (card != "quayside-barter" or not barter_pending(s))]
+
+
+# Classic games let the player make the remaining offers later in the turn.
+# An opponent who left the game no longer counts.
+def barter_pending(s):
+    state = s["progress"]
+    return (state.get("barterOpen", False) and
+            any([seat not in state["harborUsed"] for seat in progress_opponents(s, s["p"])]))
+
+
+def barter_open(s):
+    return barter_pending(s) and any(s["bank"][s["p"]])
 
 
 def progress_begin(s):
@@ -318,10 +403,19 @@ def progress_end(s):
         return
     state["crane"], state["clinic"] = 0, []
     state["fleet"], state["harborUsed"], state["promoted"], state["dice"] = [], [], [], []
+    state.pop("barterOpen", None)
+
+
+# A metropolis is worth two points more than its city. Standard already
+# counts the site as three.
+def title_points(classic_game, base):
+    return int(classic_game and base == 3)
 
 
 def progress_score(s):
     state = s["progress"]
+    for owner, base, _ in s["sites"]:
+        s["score"][owner] += title_points(classic(s), base)
     for seat in range(1, len(s["score"])):
         if s["score"][seat] > 0:
             s["score"][seat] += len(s["revealed"][seat]) + state["defence"][seat] + int(s["merchantSeat"] == seat)
@@ -367,10 +461,39 @@ def progress_kinds(s):
     return s["market"]["kinds"]
 
 
+# specscore:implements feature/cities-and-knights#req:level-three
+# Trade level three sells two equal commodities for any other card.
+def pairs_trade(level):
+    return level >= ABILITY_LEVEL
+
+
+# Science level three makes up for a roll that brought the seat nothing.
+def relief_due(alive, level, received):
+    return alive and level >= ABILITY_LEVEL and received == 0
+
+
+def progress_supply_left(s, kind):
+    rows, slot, whole = (s["bank"], kind, PROGRESS_SUPPLY) if kind < 6 else (s["goods"], kind - 6, COMMODITY_SUPPLY)
+    return max(0, whole - progress_total([row[slot] for row in rows[1:]]))
+
+
+# Standard passes the cards each seat received, indexed by seat.
+def progress_relief(s, received, runner):
+    if not classic(s):
+        return
+    s["progress"]["queue"].extend([["relief", seat, None] for seat in progress_seats(s, s["p"])
+                                   if relief_due(s["score"][seat] > 0, s["levels"][seat][0], received[seat])])
+    if s["progress"]["queue"]:
+        s["progressPlayed"] = ""
+        progress_resume(s, runner)
+
+
 def progress_rates(s, rates):
     kinds = s["progress"]["fleet"][:]
     if s["merchantSeat"] == s["p"]:
         kinds.append(s["terrain"][s["merchant"]][0])
+    if classic(s) and pairs_trade(s["levels"][s["p"]][2]):
+        kinds.extend([6, 7, 8])
     return [min(rate, 2) if i in kinds else rate for i, rate in enumerate(rates)]
 
 
@@ -416,7 +539,8 @@ def progress_promote(s, p, v, kid):
 
 def progress_applied(s, move):
     if move[0] == "city":
-        s["progress"]["clinic"] = []
+        # Each copy brought two price limits.
+        s["progress"]["clinic"] = s["progress"]["clinic"][2:]
     elif move[0] == "promote":
         s["progress"]["promoted"].append(move[2])
     state = s["progress"]
@@ -479,6 +603,18 @@ def progress_retreat(s, p, v):
     return [w for w in sorted(visited) if w != v and not s["sites"][w][0]]
 
 
+# specscore:implements feature/cities-and-knights#req:displaced-knights
+# The owner moves a displaced knight. Without a free corner it leaves the board.
+def progress_retreats(s, p, v):
+    return [["progress-retreat", w] for w in progress_retreat(s, p, v)] or [["progress-retreat", -1]]
+
+
+# Standard has already moved the attacker onto the corner.
+def progress_displaced(s, owner, v, unit):
+    s["progressPlayed"] = ""
+    progress_pending(s, "retreat", owner, [v, unit])
+
+
 def progress_replacements(s, p, rank):
     units = progress_units(s, p)
     ends = {v: True for a, b, owner in s["roads"] if owner == p for v in [a, b] if not s["sites"][v][0]}
@@ -511,9 +647,11 @@ def progress_attack(s):
     state["active"] = {}
     if progress_total(strengths.values()) >= threat:
         highest = max(strengths.values()) if strengths else 0
-        leaders = [seat for seat in strengths if highest > 0 and strengths[seat] == highest]
+        classic = s.get("classic", False)
+        leaders = [seat for seat in strengths if (highest > 0 or classic) and strengths[seat] == highest]
         if len(leaders) == 1:
-            state["defence"][leaders[0]] += 1
+            if not classic or progress_total(state["defence"]) < DEFENCE_TOKENS:
+                state["defence"][leaders[0]] += 1
         elif leaders and any(state["decks"]):
             state["queue"].extend([["reward", seat, None] for seat in leaders])
     else:
@@ -522,6 +660,18 @@ def progress_attack(s):
         if eligible:
             lowest = min(eligible.values())
             state["queue"].extend([["pillage", seat, None] for seat in eligible if eligible[seat] == lowest])
+
+
+# specscore:implements feature/cities-and-knights#req:lost-cities
+# Without a settlement piece the city piece stays on its side. It counts as a
+# settlement, and Standard lets its owner upgrade no other home before it.
+def lose_city(s, v):
+    owner = s["sites"][v][0]
+    lost = s.get("lostCities", [])
+    settlements = [i for i, (p, base, _) in enumerate(s["sites"]) if p == owner and base == 1 and i not in lost]
+    s["sites"][v][1], s["walls"][v] = 1, 0
+    if s.get("classic", False) and len(settlements) >= SETTLEMENT_PIECES:
+        s["lostCities"] = sorted(lost + [v])
 
 
 def progress_validate_dice(dice):
@@ -593,19 +743,35 @@ def progress_quantities(hand):
     return counts.items()
 
 
+def merchant_tile(classic_game, kind, beside):
+    return beside and (classic_game or kind >= 0)
+
+
 def progress_menu(s, runner):
     phase, p, state = s["progressPhase"], s["p"], s["progress"]
     data = state["pending"]
     card = s["progressPlayed"]
+    extra = []
+    if classic(s):
+        if phase == "harbor":
+            extra = [["progress-later"]]
+        elif phase == "merchant":
+            # Classic games also let the merchant stand on the desert.
+            extra = [["progress-merchant", i] for i, tile in enumerate(s["terrain"])
+                     if tile[0] < 0 and merchant_tile(True, tile[0], progress_touches(s, i, p))]
     if phase + "-menu" in CARD_REQUIREMENTS.get(card, {}):
         result = progress_run_card(s, card, phase + "-menu", None, [], runner)
-        return result["menu"]
+        return result["menu"] + extra
+    if phase == "relief":
+        return [["progress-kind", k] for k in progress_kinds(s) if k < 6 and progress_supply_left(s, k)] + [["progress-pass"]]
     if phase == "discard":
         return [["progress-discard", card] for card in {card: True for card in state["hands"][p]}]
     if phase == "reward":
         return [["progress-reward", i] for i, deck in enumerate(state["decks"]) if deck] or [["progress-pass"]]
     if phase == "pillage":
         return [["progress-pillage", v] for v, (owner, base, _) in enumerate(s["sites"]) if owner == p and base == 2]
+    if phase == "retreat":
+        return progress_retreats(s, p, data[0])
     if phase == "robber-seven":
         return [["progress-robber", i] for i in range(len(s["tiles"])) if i != s["robber"]]
     if phase == "robber-victim":
@@ -857,8 +1023,7 @@ def progress_card_options(phase, p, target, read):
         return passed + progress_intrigue(s, p)
     if phase == "retreat":
         s = {"roads":read("public:roads"), "sites":read("public:sites")}
-        start = read("server:progress-choice")[0]
-        return [["progress-retreat", v] for v in progress_retreat(s, p, start)] or [["progress-retreat", -1]]
+        return progress_retreats(s, p, read("server:progress-choice")[0])
     if phase in ("seizure", "tribute"):
         hand = read("responder:resources") + read("responder:commodities")
         return [["progress-give", k] for k, n in enumerate(hand) if n]
@@ -917,7 +1082,7 @@ def card_effect(card, phase, command, read):
         return plan
     if phase.endswith("-menu"):
         return {"menu":progress_card_options(phase[:-5], p, targets, read)}
-    if move == ["progress-pass"] and phase != "harbor-reply":
+    if (move == ["progress-pass"] and phase != "harbor-reply") or (move == ["progress-later"] and phase == "harbor"):
         return {}
     if phase == "white":
         return {"next":["red", p, move[1]]}
@@ -1004,7 +1169,8 @@ def progress_apply_effect(s, effect):
         kind, value = effect[1:]
         if kind not in ("crane", "clinic"):
             fail("unknown card modifier")
-        state[kind] = value
+        # In a classic game each copy counts for a purchase of its own.
+        state[kind] = state[kind] + value if classic(s) else value
     elif op == "gain":
         progress_adjust(s, effect[1], effect[2], effect[3])
     elif op == "transfer":
@@ -1094,6 +1260,9 @@ def progress_play_card(s, move, runner):
     if plan.get("event") != progress_event(card, "played"):
         fail("invalid played card effect")
     progress_recycle(s, p, card)
+    if classic(s) and card == "quayside-barter":
+        # Each copy allows one offer to every opponent.
+        s["progress"]["harborUsed"] = []
     s["progressPlayed"] = plan["event"][1]
     progress_apply_plan(s, plan, runner)
 
@@ -1102,11 +1271,23 @@ def progress_result(s, move, samples, runner):
     state, phase, p = s["progress"], s["progressPhase"], s["p"]
     data, owner = state["pending"], state["owner"]
     card = s["progressPlayed"]
+    if phase == "harbor" and classic(s):
+        # A pass gives the other offers up.
+        state.pop("barterOpen", None)
+        if move == ["progress-later"]:
+            state["barterOpen"] = True
     if phase in CARD_REQUIREMENTS.get(card, {}):
         plan = progress_run_card(s, card, phase, move, samples, runner)
+        if phase == "harbor-reply" and classic(s) and not plan.get("next"):
+            # The hand ran out first. Keep the offers that are left.
+            if any([seat not in state["harborUsed"] for seat in progress_opponents(s, owner)]):
+                state["barterOpen"] = True
         progress_apply_plan(s, plan, runner)
         return
-    if phase == "discard":
+    if phase == "relief":
+        if move[0] == "progress-kind":
+            progress_adjust(s, p, move[1], 1)
+    elif phase == "discard":
         progress_recycle(s, p, move[1])
         if s["cards"][p] > PROGRESS_CAP:
             progress_pending(s, phase, p, None)
@@ -1118,7 +1299,9 @@ def progress_result(s, move, samples, runner):
             progress_pending(s, "discard", p, None)
             return
     elif phase == "pillage":
-        s["sites"][move[1]][1], s["walls"][move[1]] = 1, 0
+        lose_city(s, move[1])
+    elif phase == "retreat":
+        progress_apply_effect(s, ["retreat", p, move[1], data[1]])
     elif phase == "robber-seven":
         s["robber"] = move[1]
         targets = progress_robber_targets(s, s["robber"], p)
@@ -1149,6 +1332,11 @@ def progress_step(s, arg, runner):
         progress_result(s, move, samples, runner)
     elif s["before"] and move == ["wait"]:
         s["before"], s["menu"] = False, []
+    elif move == ["progress-barter"]:
+        if s["before"] or not s["die"] or not barter_open(s):
+            fail("progress card unavailable")
+        s["progressPlayed"] = "quayside-barter"
+        progress_pending(s, "harbor", s["p"], None)
     else:
         progress_play_card(s, move, runner)
 
@@ -1167,8 +1355,12 @@ def city_progress(s, op, arg, runner=None):
         progress_roll(s, arg, runner)
     elif op == "seven":
         progress_seven(s)
+    elif op == "displaced":
+        progress_displaced(s, arg[0], arg[1], arg[2])
+    elif op == "relief":
+        progress_relief(s, arg, runner)
     elif op == "choices":
-        return progress_plays(s, "action")
+        return progress_plays(s, "action") + ([["progress-barter"]] if barter_open(s) else [])
     elif op == "step":
         progress_step(s, arg, runner)
     elif op == "end":
@@ -1187,7 +1379,7 @@ def city_progress(s, op, arg, runner=None):
         return s["robber"] == arg
     else:
         fail("unknown progress operation")
-    if op in ("roll", "step", "end", "seven") and s["progressPhase"]:
+    if op in ("roll", "step", "end", "seven", "displaced", "relief") and s["progressPhase"]:
         s["menu"] = progress_menu(s, runner)
         # Single public pass after the first free road or promotion has no
         # further decision. This never elides a private opponent response.

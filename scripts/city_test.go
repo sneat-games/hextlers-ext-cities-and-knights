@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	starjson "go.starlark.net/lib/json"
 	"go.starlark.net/starlark"
 	"go.starlark.net/syntax"
 )
@@ -14,11 +15,12 @@ import (
 func evaluate(t *testing.T, tests string) starlark.StringDict {
 	t.Helper()
 	th := &starlark.Thread{Name: "city"}
-	th.SetMaxExecutionSteps(2_000_000)
+	th.SetMaxExecutionSteps(100_000_000)
 	pack, err := starlark.ExecFileOptions(&syntax.FileOptions{}, th, "packs/cities-and-knights/develop.star", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	pack["json"] = starjson.Module
 	out, err := starlark.ExecFileOptions(&syntax.FileOptions{}, th, "tests.star", tests, pack)
 	if err != nil {
 		t.Fatal(err)
@@ -271,14 +273,16 @@ func TestCityProofs(t *testing.T) {
 		t.Fatal(err)
 	}
 	proof := exec.Command("lean", "-DwarningAsError=true", "--stdin")
-	proof.Stdin = bytes.NewReader(append(source, "\n#print axioms exactlyOneBonus\n#print axioms desertPaysNothing\n#print axioms awardRequiresEmpty\n#print axioms quietFace\n#print axioms exactThreshold\n#print axioms protectedHand\n"...))
+	proof.Stdin = bytes.NewReader(append(source, "\n#print axioms exactlyOneBonus\n#print axioms desertPaysNothing\n#print axioms awardRequiresEmpty\n#print axioms quietFace\n#print axioms exactThreshold\n#print axioms protectedHand\n#print axioms Progress.lossKeepsPieces\n#print axioms Progress.earlierLoss\n"...))
 	proofOutput, err := proof.CombinedOutput()
 	const expected = "'exactlyOneBonus' depends on axioms: [propext]\n" +
 		"'desertPaysNothing' depends on axioms: [propext]\n" +
 		"'awardRequiresEmpty' depends on axioms: [propext, Classical.choice, Quot.sound]\n" +
 		"'quietFace' depends on axioms: [propext, Quot.sound]\n" +
 		"'exactThreshold' depends on axioms: [propext, Classical.choice, Quot.sound]\n" +
-		"'protectedHand' depends on axioms: [propext, Classical.choice, Quot.sound]\n"
+		"'protectedHand' depends on axioms: [propext, Classical.choice, Quot.sound]\n" +
+		"'Progress.lossKeepsPieces' depends on axioms: [propext, Quot.sound]\n" +
+		"'Progress.earlierLoss' depends on axioms: [propext]\n"
 	if err != nil || !strings.HasSuffix(string(proofOutput), expected) {
 		t.Fatalf("unexpected proof audit: %v\n%s", err, proofOutput)
 	}

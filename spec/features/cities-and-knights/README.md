@@ -70,6 +70,32 @@ The active player spends one action to buy the exact next level (one to five) on
 
 Retain goods and levels after losing the last city, and pause improvements until another city or metropolis is present. A level of two or higher on any single track unlocks ordinary city-to-metropolis proposals for that player, still subject to the existing board and cost checks. Lower levels across different tracks do not combine. The player still pays the existing metropolis cost. Other actions pass this filter unchanged.
 
+Classic games follow the [metropolis](#req-metropolis) requirement instead of the rewards and the paid upgrade above.
+
+#### REQ: metropolis
+
+A game whose state has `classic: true` follows this requirement. Standard sets the field before `city_setup`. Every other game keeps the rewards, the level-two unlock and the paid metropolis, and gets none of the state below.
+
+An improvement costs only its commodities, one to five of the matching kind, and gives no resources. With `bonusCards: true` in the state, a choice of the host at the start, it still gives the reward of its track from [improvements](#req-improvements), as far as the supply of 19 cards of each kind allows. Nothing else in this requirement depends on that choice. The paid upgrade from city to metropolis is always refused. `cityRules` states the rewards in force and an unlock level of six, which no track has.
+
+There are three metropolises, one per track. The first player to reach level four takes it at once, free of charge, and chooses which of their cities without a metropolis receives it. Another player who reaches level four later gets nothing. The first player to reach level five keeps it for ever. If someone else holds it at level four, it moves: the old site is an ordinary city again and the buyer places it on a city of their own. A holder who goes from four to five keeps it on the same city.
+
+For example, Ann reaches Science four and puts the metropolis on her second city, which is now worth four points. Ben reaches Science four and gets nothing. Ben then reaches level five before Ann: her city is worth two points again, and one of his is worth four.
+
+Buying level four or five needs a city without a metropolis, or the metropolis of the same track. This holds even if the purchase would not win the metropolis.
+
+Offer `["improve", track, level]` for an ordinary level. For a level that wins the metropolis, offer `["improve", track, level, site]` once for each city that can receive it, also if there is only one. The purchase, the level and the placement are one command, so no further decision is pending. `metropolises` lists the site for each track, or −1. The site has building level three. It scores four points in total, produces like a city, counts once for the threat and cannot be pillaged. A city keeps its wall and knights when it wins or loses a metropolis.
+
+#### REQ: level-three
+
+In a classic game each track has a permanent ability from level three.
+
+- Science: after a roll other than seven, a living player whom production gave no card at all takes one resource of their choice from the supply. The roll of any player counts, and so does a robber or an empty supply as the reason. Ask the players clockwise from the roller, before the roller acts. The phase is `relief` and its moves are `["progress-kind", resource]` for each resource with cards left. The last move is always `["progress-pass"]`, because the seat may decline. A timeout takes the first kind, or passes if none is left.
+- Trade: two equal commodities buy one other commodity or one resource, any number of times in the player's own turn. Resources keep their rates.
+- Politics: ordinary promotion to the top rank, as in [defence and activation](#req-defence-progress).
+
+Levels stay after the loss of the last city, and so do these abilities.
+
 #### REQ: events
 
 Before each expansion production step, the host calls `city_event(s, red, event)` once with the red die and the event die from the recorded roll. Validate both as integers from one to six before changing any state. Science corresponds to event face one, Politics to two and Trade to three. Faces four through six award no cards in this trial.
@@ -96,7 +122,7 @@ The provider's `city_progress(s, op, arg)` hook handles initialization, legal ch
 
 An award counts once at removal from a deck and records its seat in order, even if it immediately reveals or must be discarded. A play counts once at removal from its holder's hand and records the played ID before resolving selections. A refusal, discard or follow-up choice adds no play. Public award facts omit hidden card identities.
 
-`progressPlayed` records the most recent accepted play within the current pre-roll window or current action phase. Clear it at the next turn's pre-roll window and on a roll. Count accepted progress-play commands and use their accepted IDs as event payloads, including consecutive plays of the same card.
+`progressPlayed` records the most recent accepted play within the current pre-roll window or current action phase. Clear it at the next turn's pre-roll window, on a roll, when the robber moves after a seven or a chase, and when a knight is displaced by a move. Count accepted progress-play commands and use their accepted IDs as event payloads, including consecutive plays of the same card.
 
 Pass the private mutable state to the hook and commit it only on success. Write operations below return that state after applying their changes. The caller uses the returned values of queries and can ignore write return values. An unknown operation fails.
 
@@ -108,7 +134,9 @@ Pass the private mutable state to the hook and commit it only on success. Write 
 | `dice` | `[white, red, event]` | Return the effective dice, applying the seat's Dialwright selection if present and preserving the independently supplied event face. |
 | `roll` | Effective `[white, red, event]` | Resolve the event before production. May set a dedicated `progressPhase`, `p` and private `menu` while awards or responses are pending. |
 | `seven` | `None` | After any seven production and ordinary discard, start the robber choice when enabled. |
-| `choices` | `None` | Return distinct `["progress-play", id]` moves for the ordinary action phase. |
+| `displaced` | `[owner, corner, [knight, rank]]` | In a classic game, let the owner of a [displaced knight](#req-displaced-knights) choose its corner. Standard has already moved the attacker. |
+| `relief` | Cards received per seat | In a classic game, start the choices of [Science level three](#req-level-three) after production. |
+| `choices` | `None` | Return distinct `["progress-play", id]` moves for the ordinary action phase. A classic game adds `["progress-barter"]` while offers of Quayside Barter are open. |
 | `step` | `[move, samples]` | Validate and apply the selected menu move and any required theft sample indices. Use an empty sample list when no bounds are present. Restore the turn actor when pending progress decisions clear. |
 | `end` | `None` | Ask an over-cap holder to discard, or expire turn modifiers. The caller invokes this again after forced discards before rotating. |
 | `score` | `None` | Add public revealed, merchant and defence points to freshly rebuilt building scores. |
@@ -133,11 +161,11 @@ Tithe Audit asks for resources and commodities of the one selected opponent. Qui
 | Card | Copies | Resolution |
 | --- | ---: | --- |
 | Dialwright | 2 | Before production dice are rolled, choose both faces. Keep the separately rolled event face. |
-| Hoistwright | 2 | Reduce the price of the next improvement this turn by one matching good, to a minimum of zero. |
+| Hoistwright | 2 | Reduce the price of the next improvement this turn by one matching good, to a minimum of zero. In a classic game two copies serve the next two improvements, one each. |
 | Bastion Works | 1 | Place one legal wall on an owned city or metropolis without paying the brick cost. |
 | Contour Survey | 2 | Exchange two different numbers from 3, 4, 5, 9, 10 and 11. Move each number's probability dots with it. Resource, robber and Iron World's seven remain on their respective tiles. |
 | Catchment | 2 | Receive two grain per distinct field touching an owned building, limited by the grain available in supply. |
-| Ward Clinic | 2 | Limit the next legal city upgrade this turn to one grain and two stone while keeping its other costs, including Iron World's mandatory iron. Multiple clinics do not reduce that price. |
+| Ward Clinic | 2 | Limit the next legal city upgrade this turn to one grain and two stone while keeping its other costs, including Iron World's mandatory iron. Multiple clinics do not reduce that price. In a classic game two copies serve the next two upgrades, one each. |
 | Quarry Charter | 2 | Receive two stone per distinct mountain touching an owned building, limited by the stone available in supply. |
 | Paver Crews | 2 | Place up to two legal connected roads for free. Recheck access and stock after each road. |
 | Forge Tutors | 2 | Promote up to two distinct eligible owned knights for free. Respect the per-turn restriction, rank stock and top-rank prerequisite. |
@@ -153,6 +181,10 @@ Tithe Audit asks for resources and commodities of the one selected opponent. Qui
 | Convoy License | 2 | Select one resource or commodity for a two-for-one rate this turn. The rate applies repeatedly until the turn ends. |
 | Bulk Requisition | 4 | Choose a resource and take up to two of it from each living opponent. |
 | Guild Requisition | 2 | Choose a commodity and take one from each living opponent who has it. |
+
+In a classic game the offers of Quayside Barter may be spread over the turn. The private menu ends with `["progress-later"]`, which keeps the remaining offers open. `["progress-barter"]` in the ordinary menu returns to them. This is not another play of the card. If the player runs out of resources, the remaining offers stay open as well. A pass gives the remaining offers up, and the end of the turn does too. Each copy allows one offer to every opponent, and a second copy waits while the first still has an offer to a living opponent.
+
+In a classic game Market Steward may also place the merchant on the desert beside an owned building. The private menu lists that tile after the productive ones. Control gives the point there, but no rate.
 
 #### REQ: politics-cards
 
@@ -180,13 +212,33 @@ Only [Conquestor](https://github.com/sneat-games/hextlers-ext-conquestor) lets k
 
 A knight protects no terrain, inside a home or outside. Only buildings decide what a tile pays, where a farm stands and whom the robber takes from.
 
+#### REQ: displaced-knights
+
+Standard lets a ready knight [displace](https://github.com/sneat-games/hextlers-ext-standard/blob/main/spec/features/local-match/README.md#req-displace) a weaker rival knight. It moves the attacker and then calls `city_progress(s, "displaced", [owner, corner, knight])`, where `knight` is `[id, rank]`. The owner of the displaced knight decides next, in the turn of the attacker, in the phase `retreat` that Border Writ uses. No card counts as played.
+
+Offer `["progress-retreat", corner]` for every free corner that the owner's roads reach from the lost corner, in ascending order and at any distance. Own homes and knights can lie on the way, rival pieces cannot. The corner that the attacker left is free. The knight keeps its rank and stays ready or inactive. If no corner is free, the only choice is `["progress-retreat", -1]`: the knight returns to its owner's supply. Then the attacker's turn goes on.
+
+A player has two knights of each rank. Recruiting needs a free piece of rank one, and promoting needs a free piece of the next rank and returns the old one. A knight that went back to the supply can be recruited again.
+
 #### REQ: defence-progress
 
 The last three event faces each advance the attack track one step. The seventh advance resolves an attack and resets the track. The first attack introduces the robber on the desert. Each standing city or metropolis adds one threat. Ready knights contribute their rank, then become inactive after attack resolution, except [at home](#req-knights-at-home). Activation costs one grain per knight outside Mustering Call. Promotion retains readiness, can occur once per knight per turn and requires unused stock at the higher rank. Ordinary top-rank promotion requires Politics level three.
 
-Equal or greater defence succeeds. If the unique leading contributor is positive, grant them one public defence point. If positive leaders tie, offer each one deck choice in clockwise order from the roller and apply the normal progress draw and cap rules. On defeat, each seat with the least defence among seats with vulnerable cities chooses one such city to downgrade, losing its wall. Metropolises are protected. A normal seven moves the robber after eligible ordinary discards once the first attack has happened. On an island without a desert, that enables the first move from off board. Choose one bordering opposing owner to steal from, if any. Standard starts the same robber move when a ready knight [chases the robber](https://github.com/sneat-games/hextlers-ext-standard/blob/main/spec/features/local-match/README.md#req-chase). The chosen tile produces no resources or goods until the robber moves.
+Equal or greater defence succeeds. If the unique leading contributor is positive, grant them one public defence point. If positive leaders tie, offer each one deck choice in clockwise order from the roller and apply the normal progress draw and cap rules. In a classic game the two rules for a successful defence go further than the rulebook's examples, so they are our reading of it. A tie at strength zero counts: when no city stands and no knight is ready, the island holds, nobody gets the point and every living player draws one card. There are six defence points in all. When six have been given, a sole best defender gets nothing. Earlier games keep their rules: no cards at strength zero and no limit. On defeat, each seat with the least defence among seats with vulnerable cities chooses one such city to downgrade, losing its wall. Metropolises are protected. A normal seven moves the robber after eligible ordinary discards once the first attack has happened. On an island without a desert, that enables the first move from off board. Choose one bordering opposing owner to steal from, if any. Standard starts the same robber move when a ready knight [chases the robber](https://github.com/sneat-games/hextlers-ext-standard/blob/main/spec/features/local-match/README.md#req-chase). The chosen tile produces no resources or goods until the robber moves.
+
+#### REQ: points
+
+Standard counts one point for a settlement, two for a city and three for a metropolis, and adds Longest Route. The provider adds one more for a metropolis in a classic game, one for each revealed point card, one for each defence point and one for control of the merchant. A seat without a home gets none of them.
+
+#### REQ: lost-cities
+
+A lost city becomes a settlement. In a [classic game](https://github.com/sneat-games/hextlers-ext-standard/blob/main/spec/features/local-match/README.md#req-classic) its owner needs a settlement piece for that. With all five on the board the city piece stays, lying on its side. Add its corner to the public list `lostCities`, in ascending order. The home counts as a settlement in every way: one point, settlement income, no wall and no target for the next attack. [Standard](https://github.com/sneat-games/hextlers-ext-standard/blob/main/spec/features/local-match/README.md#req-pieces) counts the piece as a city piece and offers its owner no other upgrade before this one. Its knights stay. Earlier games have no limit and no such list.
 
 ## Acceptance Criteria
+
+### AC: points
+
+**Given** six sets of homes, zero to two revealed cards, three counts of defence points, the merchant with the player or with a rival and both rule versions, **when** the provider adds its points, **then** Lean and Starlark agree. Prove that a metropolis is worth four points in a classic game and that a seat without a home has none.
 
 ### AC: progress-decks
 
@@ -200,15 +252,29 @@ For every card, start a legal placed match, purchase the relevant improvement an
 
 Complete actual placement on standard and Iron World geometry, swap distinct probability counts and verify the corresponding odds on every tile. Mutating the policy to preserve old odds must fail. Verify shared endpoints, a trapped knight without a retreat, a top-rank replacement with readiness intact and zero-debt skips. Compare eligible numbers, open endpoints and both debts with Lean.
 
+In a classic game compare 28 merchant tiles with Lean, with and without the desert. Compare every course of a turn with two copies of Quayside Barter, one opponent with commodities, one without who may leave the game, zero to two resources and up to six decisions: 621 positions with their choices. Prove that one copy makes one offer to each opponent, that postponing keeps the offers, that returning to them plays no card, that a pass closes them, that an empty hand keeps them and that a second copy is free when nobody is left to receive one.
+
+### AC: discounts
+
+**Given** zero to two copies of Hoistwright or of Ward Clinic and zero to three purchases in the same turn, **when** paying, **then** Lean and Starlark agree which purchases are cheaper in classic and in earlier games. Prove that every copy serves exactly one purchase. A copy never lowers a price twice and is lost at the end of the turn.
+
 ### AC: knights-at-home
 
 **Given** homes at levels zero through three, three ranks and both states of paid readiness, **when** an attack resolves, **then** Lean and Starlark agree on readiness before it, on strength and on readiness after it. Prove that a knight at home stays ready after an attack, that a knight outside does not, and that without knights at home the strength never depends on a corner. Refuse grain for a knight at home. Mustering Call skips it. Check the way in, the way out, a card that takes the knight out and a city with two knights that becomes a settlement.
+
+### AC: displaced-knights
+
+**Given** four nets of roads, among them a ring, a gap and no road at all, and four corners that each hold nothing, an own home or knight or a rival home or knight, **when** a knight is displaced beside them, **then** Lean and Starlark agree on the retreats in all 324 cases and at least one choice exists. Prove that a rival on the only way and a player without roads leave only the supply, and that a ring leads around a rival. **When** the owner chooses, **then** the knight keeps its rank and readiness, no card counts as played and the attacker's turn returns. Check the two pieces of each rank, one promotion per knight and turn, Politics level three for the third rank and readying a new recruit.
 
 ### AC: defence-progress
 
 From a legal three-seat Iron World start, recruit, promote and pay grain to ready two knights. Compare tied defence awards and clockwise decision seats. Confirm that the first arrival on a board without a desert enables the robber off board and that a subsequent seven moves it onto the island.
 
-Test each stage of the attack, several ranks and seats, equal defence, ties, higher threat, pre-attack robbery rejection and stopped production. Check that reward choices and final defence activation state are independent of input order. Reject a stolen card index outside its victim's ordinary hand.
+For classic games compare the point and the draws of a successful defence with Lean for three seats, strengths from zero to two, threats from zero to three and zero, five or six points given. Prove that all draw when nobody has strength and that no seventh point exists. Compare the seats that lose a city with Lean for three seats with every strength from zero to two, with and without an ordinary city, against threats of three, five and six. Compare every step of the ship on each event face, before and after the first attack, the threat of three buildings at every level against each defence, readying a knight for grain and the pieces for recruits with Lean. Prove that the seventh step attacks, that a metropolis counts as one city and that readying costs one grain. Test each stage of the attack, several ranks and seats, equal defence, ties, higher threat, pre-attack robbery rejection and stopped production. Check that reward choices and final defence activation state are independent of input order. Reject a stolen card index outside its victim's ordinary hand.
+
+### AC: lost-cities
+
+**Given** none to five settlements and none to three cities on their side, **when** a player loses a city in a classic and in an earlier game, **then** Lean and Starlark agree on the settlement pieces and the cities on their side. Prove that a classic loss never needs a sixth settlement piece. The wall goes and the knights stay.
 
 ### AC: development
 
@@ -223,6 +289,16 @@ See the [host composition contract](https://github.com/sneat-games/hextlers/blob
 ### AC: improvements
 
 **Given** the three tracks and either city availability, **when** testing current levels zero through five, proposed levels zero through six and balances zero through six, **then** all 1,764 permission and result rows agree with Lean. Check all 216 unlock combinations, a changed threshold, the five-level cap, insufficient funds, replayed and malformed offers, immediate rewards and preservation on city loss. The real host must also run placed games and test turn consumption, selected modules, resources, replay and presentation.
+
+### AC: metropolis
+
+**Given** a target level from one to five, a holder or none, the holder's level from zero to five and a free city or none, **when** offering an improvement, **then** Lean and Starlark agree on 120 results, and the offers and permissions match them wherever a game can reach the case. Prove that level five is never taken, that level four takes nothing from a holder and that every placement needs a free city. Compare the points of eight building levels and the resources of twelve purchases, with and without the bonus cards. Play a race of three players: the first level four, a second one, the transfer at level five, a refusal without a free city, two metropolises of one player and an attack that spares them. Refuse the paid upgrade. Compare the cities that a lost attack can take from both players before and after 12 placements. Prove that the old host is open to pillage again and the new one is not. Compare bonus rewards at the end of the supply in 12 cases, and four sites that keep or lose a title.
+
+**Given** a player who loses the last city, **when** trying to improve, **then** refuse it, keep levels, goods and abilities, and allow it again after the next city. Compare 48 cases of two homes, three levels and four balances, and prove the pause for any number of homes.
+
+### AC: level-three
+
+**Given** six levels, **when** quoting three rates and judging living and eliminated players who received zero to two cards, **then** Lean and Starlark agree on 18 rates and 36 choices. Resources keep their rates. Compare the order of the choosers for 24 combinations of roller and seats, 128 menus with and without iron for every set of sold-out kinds, and four runs in which each choice shrinks the supply for the next. Prove that only a due seat chooses and that no sold-out kind is offered. Check that earlier games have neither ability.
 
 ### AC: events
 
