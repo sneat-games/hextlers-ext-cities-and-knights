@@ -400,6 +400,34 @@ theorem outOfRange (counts : List Nat) (sample : Nat) (h : counts.sum ≤ sample
     have hr : rest.sum ≤ sample - qty := by omega
     simp [selectOrdinary, hb, ih _ hr]
 
+-- specscore:formalizes feature/cities-and-knights#req:knights-at-home
+structure Knight where
+  home : Nat
+  rank : Nat
+  activated : Bool
+
+def Knight.ready (k : Knight) : Bool := k.home > 0 || k.activated
+
+def strength (army : List Knight) : Nat := ((army.filter Knight.ready).map Knight.rank).sum
+
+-- The attack takes the readiness that grain paid for.
+def spend (k : Knight) : Knight := { k with activated := false }
+
+theorem alwaysReadyAtHome (rank home : Nat) (activated : Bool) (h : 0 < home) :
+    (spend ⟨home,rank,activated⟩).ready = true := by simp [spend, Knight.ready, h]
+
+theorem inactiveAfterAttack (rank : Nat) (activated : Bool) :
+    (spend ⟨0,rank,activated⟩).ready = false := by simp [spend, Knight.ready]
+
+-- Without a knight at home only rank and paid readiness count, never a corner.
+theorem outsideStrength (army : List Knight) (h : ∀ k ∈ army, k.home = 0) :
+    strength army = ((army.filter Knight.activated).map Knight.rank).sum := by
+  have same : army.filter Knight.ready = army.filter Knight.activated := by
+    apply List.filter_congr
+    intro k member
+    simp [Knight.ready, h k member]
+  simp [strength, same]
+
 -- specscore:formalizes feature/cities-and-knights#req:defence-progress
 def defenders (strengths : List Nat) (threat : Nat) : List Nat :=
   if strengths.sum < threat then []
@@ -463,6 +491,11 @@ def showConformance : IO Unit := do
       for threat in [:6] do
         let leaders := defenders [a,b] threat
         IO.println s!"defence {a} {b} {threat} {leaders} {defencePoint leaders}"
+  for home in [:4] do
+    for rank in [1:4] do
+      for activated in [false,true] do
+        let k : Knight := ⟨home,rank,activated⟩
+        IO.println s!"knight {home} {rank} {activated} {k.ready} {strength [k]} {(spend k).ready}"
   for kind in [:7] do
     for pip in [:13] do
       IO.println s!"number {kind} {pip} {eligibleNumbers kind pip}"
@@ -659,7 +692,7 @@ private def start (c : Json) (id : String) (p : Nat) : Json :=
   | "paver-crews" => next "road" p 2
   | "forge-tutors" => next "promote" p 2
   | "right-of-way" => next "remove-road" p
-  | "mustering-call" => effects ((units c p).map (fun (_,kid,_) => ["ready",kid]))
+  | "mustering-call" => effects (((units c p).filter (fun (v,_,_) => building (idx (sites c) v) == 0)).map (fun (_,kid,_) => ["ready",kid]))
   | "quiet-inquiry" => next "inquiry-seat" p
   | "border-writ" => next "intrigue" p
   | "seizure-order" | "tribute-feast" =>
